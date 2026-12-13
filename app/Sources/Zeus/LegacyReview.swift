@@ -8,7 +8,7 @@ import SwiftUI
 /// (`--stage`). Nothing is written to the vault, its index or its stubs, and an original is never moved or deleted.
 ///
 /// The vault is open only for the review: it opens after Touch ID, and it locks again when the review window closes. While it is open,
-/// no chat and no automation starts (`isOpen`), so no session can read it, and a review does not start while one runs. Zeus reads the
+/// no chat and no automation starts (`archiveMounted`), so no session can read it, and a review does not start while one runs. Zeus reads the
 /// vault at `~/.zeus/eu`; simple EU keeps its Editor state in that folder too, and a mount would hide it, so the folder is set aside
 /// (renamed, never copied or deleted) for the review and put back after the lock (`EUFolderHold`).
 final class LegacyReview: ObservableObject {
@@ -23,6 +23,11 @@ final class LegacyReview: ObservableObject {
         defer { lock.unlock() }
         return open
     }
+
+    /// The old vault is mounted at `~/.zeus/eu` while the profile has no isolation: by a review, or left by a crash or a failed lock (the
+    /// flag above lives only in memory). No chat and no automation run, in the app or the LaunchAgent tick, starts then: a Standard
+    /// session would have no read block, and a simple EU session would write its state into the archive.
+    static var archiveMounted: Bool { isOpen || (!EUProfile.isolated && EUVault.isOpen) }
 
     private static func setOpen(_ value: Bool) {
         lock.lock()
@@ -149,6 +154,12 @@ final class LegacyReview: ObservableObject {
             } catch {
                 notes.append("\(project): \(error.localizedDescription)")
             }
+        }
+        // A vault project without a folder in this workspace (renamed or deleted) cannot be reviewed here: say so, by count only.
+        let archived = ((try? FileManager.default.contentsOfDirectory(atPath: EUVault.mountPoint + "/vault")) ?? [])
+            .filter { !names.contains($0) && !$0.hasPrefix(".") }
+        if !archived.isEmpty {
+            notes.append("\(archived.count) project\(archived.count == 1 ? "" : "s") in the old vault \(archived.count == 1 ? "has" : "have") no folder in this workspace: \(archived.count == 1 ? "its" : "their") files stay held.")
         }
         Trace.log("legacy review: listed \(found.count) files in \(Set(found.map(\.project)).count) projects")
         DispatchQueue.main.async {

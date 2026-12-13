@@ -174,8 +174,8 @@ final class FileSharing {
         var state = loadState()
         state.retirement = TransitionState.Retirement(profile: file, original: original, written: written)
         Transition.markChanged(&state, versions: found, run: ShellEnvironment.runID)
-        // The record comes first: a crash after the write still shows what to undo.
-        saveState(state)
+        // The record comes first: a crash after the write still shows what to undo, so no record means no write.
+        guard saveState(state) else { return "The app could not save how to undo the change, so it changed nothing." }
         if let failure = Self.replace(file, with: written) {
             state.retirement = nil
             state.seenRun = nil
@@ -201,6 +201,10 @@ final class FileSharing {
     private func rollbackNow() -> String? {
         var state = loadState()
         guard let retirement = state.retirement else { return "Isolated EU was not turned off by the app." }
+        // Zeus Editor reads the newest installed version's profile: after an update the saved file is not the one that counts.
+        guard EUProfile.load().file == retirement.profile else {
+            return "Zeus Editor now reads another EU profile than the one the app changed. Set \"isolation\" to true in the profile of the newest Zeus Editor by hand."
+        }
         do { try records.removeActivation() } catch { return error.localizedDescription }
         let current = FileManager.default.contents(atPath: retirement.profile).flatMap { String(data: $0, encoding: .utf8) }
         if current == retirement.written {
@@ -208,6 +212,7 @@ final class FileSharing {
         } else if current != retirement.original {
             return "The EU profile changed after the app turned isolation off, so the app leaves it as it is. Set \"isolation\" to true in it by hand."
         }
+        guard EUProfile.isolated else { return "Isolation is still off in the EU profile that Zeus Editor reads. Set \"isolation\" to true in it by hand." }
         state.retirement = nil
         state.seenRun = nil
         state.seenContract = nil
@@ -240,8 +245,13 @@ final class FileSharing {
         FileManager.default.contents(atPath: Self.stateFile).flatMap { try? JSONDecoder().decode(TransitionState.self, from: $0) } ?? TransitionState()
     }
 
-    private func saveState(_ state: TransitionState) {
-        guard let data = try? JSONEncoder().encode(state) else { return }
-        do { try data.write(to: URL(fileURLWithPath: Self.stateFile), options: .atomic) } catch { Trace.log("file sharing: state not saved: \(error.localizedDescription)") }
+    @discardableResult
+    private func saveState(_ state: TransitionState) -> Bool {
+        guard let data = try? JSONEncoder().encode(state) else { return false }
+        do { try data.write(to: URL(fileURLWithPath: Self.stateFile), options: .atomic) } catch {
+            Trace.log("file sharing: state not saved: \(error.localizedDescription)")
+            return false
+        }
+        return true
     }
 }

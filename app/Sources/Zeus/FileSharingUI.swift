@@ -51,14 +51,15 @@ final class FileSharingMenu: NSObject {
                 alert.addButton(withTitle: "Review Legacy Files…")
                 actions.append { [weak self] in self?.openReview() }
             }
-            if sharing.canRollback {
-                alert.addButton(withTitle: "Go Back to Isolated EU…")
-                actions.append { [weak self] in self?.confirmRollback() }
-            }
+        }
+        // A way back is offered in every state while the app's undo record exists (an older Editor can read as off, a restart can be due).
+        if sharing.canRollback {
+            alert.addButton(withTitle: "Go Back to Isolated EU…")
+            actions.append { [weak self] in self?.confirmRollback() }
         }
         alert.addButton(withTitle: actions.isEmpty ? "OK" : "Close")
         actions.append {}
-        Trace.log("file sharing: dialog: \(alert.messageText)")
+        Trace.log("file sharing: dialog: \(alert.messageText) buttons: \(alert.buttons.map(\.title))")
         delegate?.ask(alert) { response in
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
             if actions.indices.contains(index) { actions[index]() }
@@ -157,22 +158,6 @@ enum ShareTestActions {
         case "test-modal-answers":
             modalAnswers = argument.split(separator: ",").compactMap { Int($0) }
             pumpModalAnswers()
-        case "test-share-refresh": FileSharing.shared.refresh()
-        // "test-share-dialog:<n>" answers a question that opens as a modal alert (no chat window is open) with button n: a modal
-        // loop does not take the test's own notifications, so the app presses the button itself.
-        case "test-share-dialog":
-            FileSharingMenu.shared.show(nil)
-            if let index = Int(argument) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                    guard NSApp.modalWindow != nil else { Trace.log("file sharing: no modal question to answer"); return }
-                    Trace.log("test alert: modal -> \(index)")
-                    NSApp.stopModal(withCode: NSApplication.ModalResponse(rawValue: 1000 + index))
-                    if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
-                                                      windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) {
-                        NSApp.postEvent(event, atStart: false)
-                    }
-                }
-            }
         case "test-legacy-open": FileSharingMenu.shared.openReview()
         case "test-legacy-close": FileSharingMenu.shared.closeReview()
         case "test-legacy-review": if parts.count == 2 { LegacyReview.shared.review(parts[0], parts[1]) }

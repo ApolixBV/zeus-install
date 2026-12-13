@@ -89,13 +89,6 @@ final class AutomationCenter {
         if changed, !value { tick() }
     }
 
-    /// No run starts while the old EU vault is open for the review of its files (`LegacyReview`).
-    private var sessionsBlocked: Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return blocked || LegacyReview.isOpen
-    }
-
     /// A run is in progress.
     var isRunning: Bool {
         stateLock.lock()
@@ -219,7 +212,7 @@ final class AutomationCenter {
         var latest = parsed
         for (index, entry) in runs.enumerated() {
             stateLock.lock()
-            let halt = stopping || blocked
+            let halt = stopping || blocked || LegacyReview.archiveMounted
             stateLock.unlock()
             var wait: String? = halt ? "app busy" : waitForNetwork() ? nil : "no network"
             if wait == nil {

@@ -47,6 +47,7 @@ let good = Compatibility.evaluate(zeusVersion: version(), editorContract: 6, edi
 check("Zeus 7 and an Editor with the key list are compatible", good == .compatible(ZeusVersions(contract: 7, policy: policyText)))
 func incompatible(_ value: Compatibility) -> Bool { if case .incompatible = value { return true } else { return false } }
 check("Zeus without a version answer is not compatible", incompatible(.evaluate(zeusVersion: nil, editorContract: 6, editorKnowsKeyList: true)))
+check("a Zeus of contract 8 stays on the old boundary until the app knows it", incompatible(.evaluate(zeusVersion: version(contract: 8), editorContract: 6, editorKnowsKeyList: true)))
 check("Zeus contract 6 is not compatible", incompatible(.evaluate(zeusVersion: version(contract: 6), editorContract: 6, editorKnowsKeyList: true)))
 check("Zeus without file_policy is not compatible", incompatible(.evaluate(zeusVersion: version(policy: nil), editorContract: 6, editorKnowsKeyList: true)))
 check("a policy with fewer Editor keys is not compatible",

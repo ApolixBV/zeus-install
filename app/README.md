@@ -80,7 +80,7 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
   The step needs a later app start than the one that first saw the pair (`Transition.step`): a running tab keeps the file policy it started with.
   A Mac with isolation asks first (Turn Off Isolation / Not Now): the profile switch is one atomic write that keeps the old profile text in `file-sharing.json` (Application Support), so Go Back to Isolated EU restores it byte for byte, only while the profile is still as the app wrote it. Neither step needs an open vault, and neither touches the vault, a stub or an original.
   After the restart the app signs `~/.zeus/legacy-activation.json` with its own Ed25519 key (the key is a keychain item of the app, its public half is `~/.zeus/legacy-app-public-key`); Zeus only verifies (`scripts/file_trust.py`) and holds every legacy stage without it.
-  Review Legacy Files… mounts the old vault only while its window is open (Touch ID; sessions and automations are blocked; a simple EU folder at `~/.zeus/eu` is set aside and put back), lists opaque identifiers, and on the user's click signs `~/.zeus/legacy-approvals/<project>--<id>.json` and runs `handoff legacy <project> --stage <id>`, which copies a cleared file to the project. Nothing in the vault is changed or deleted.
+  Review Legacy Files… mounts the old vault only while its window is open (Touch ID; no chat and no automation tick, also the LaunchAgent's, starts while the old vault is mounted on a profile without isolation (`LegacyReview.archiveMounted`); a simple EU folder at `~/.zeus/eu` is set aside and put back), lists opaque identifiers, and on the user's click signs `~/.zeus/legacy-approvals/<project>--<id>.json` and runs `handoff legacy <project> --stage <id>`, which copies a cleared file to the project. Nothing in the vault is changed or deleted.
   Sources: `FileSharingCore.swift` (signing, records, rules; `app/test/file-sharing`), `FileSharing.swift`, `LegacyReview.swift`, `FileSharingUI.swift`.
 - **gcloud Python.** gcloud 593 has no Python of its own, and the Python of macOS (3.9) makes it stop. `ShellEnvironment.make` sets `CLOUDSDK_PYTHON` to a Python 3.10 or later (`GcloudPython`: Anaconda, Miniconda, or Miniforge of the home folder, the system folders, then python3.14 ... python3 on the PATH), unless the user set one, so the Google sign-in button and the EU start check do not depend on the login PATH.
 - **Standard | EU per tab.** Each tab has its own mode (`ChatTab.mode`, the mode of its `ZeusSession`; `Sources/Zeus/EUMode.swift`), and Standard and EU tabs run side by side.
@@ -587,6 +587,7 @@ app/test/sim/run.sh --vault [screenshot-folder]   # EU vault and Standard read b
 app/test/sim/run.sh --signin [screenshot-folder]   # Google sign-in step of the setup only
 app/test/sim/run.sh --quit [screenshot-folder]   # quit question whose window closes only
 app/test/sim/run.sh --integrations [screenshot-folder]   # Settings > Integrations bridge and sheets only
+app/test/sim/run.sh --share [screenshot-folder]   # shared files and the legacy review only
 ```
 
 The test runs the app (behind the other apps) and the bundled installer with `HOME` set to an empty temporary folder, and with

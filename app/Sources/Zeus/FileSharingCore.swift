@@ -93,7 +93,8 @@ enum Compatibility: Equatable {
     case compatible(ZeusVersions)
     case incompatible(String)
 
-    /// Zeus contract 7 has `file_policy.attachment_keys` and the signed legacy review.
+    /// Zeus contract 7 has `file_policy.attachment_keys` and the signed legacy review. The activation record attests that the Editor
+    /// fits the Zeus contract, which the app checked only for this one: a newer Zeus stays on the old boundary until the app knows it.
     static let minimumZeusContract = 7
     /// A Zeus Editor of contract 6 declares `ZEUS_CHAT_FILES=1` and admits attachments; only one that knows the key list
     /// (`editorKnowsKeyList`) keeps admitted files readable across its restarts.
@@ -105,6 +106,7 @@ enum Compatibility: Equatable {
         guard let contract = version["contract"] as? Int, contract >= minimumZeusContract else {
             return .incompatible("Zeus is older than the shared file policy (contract \(minimumZeusContract)). Run the Zeus setup to update it.")
         }
+        guard contract == minimumZeusContract else { return .incompatible("Zeus is newer than this app knows. Update the Zeus app.") }
         guard let policy = version["file_policy"] as? [String: Any], policy["attachments"] as? Int == 1,
               let keys = policy["attachment_keys"] as? Int, keys >= 16,
               let environment = policy["env"] as? [String], requiredEnvironment.allSatisfy(environment.contains),
