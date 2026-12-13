@@ -24,7 +24,6 @@ MESSAGES = {
     "session-ended": "This chat has ended.",
     "window-mismatch": "Zeus could not match this chat to its Claude Code process.",
     "automation": "Scheduled runs cannot use integrations.",
-    "mode-eu": "Integrations are off in EU mode.",
     "no-project": "Choose a project for this chat first.",
     "project-missing": "This project no longer exists in Zeus.",
     "project-invalid": "The project of this chat is not set up correctly.",
@@ -125,9 +124,6 @@ def policy(args):
                     blocked.append("window-mismatch")
                 if record.get("automation"):
                     blocked.append("automation")
-                mode = "simple-eu" if record.get("mode") == "eu" else "standard"
-                if mode != "standard":
-                    blocked.append("mode-eu")
                 automation = bool(record.get("automation"))
                 project_id = record.get("project_id")
                 if not project_id:

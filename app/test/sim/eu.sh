@@ -228,6 +228,8 @@ eu_scenario() {
     'wait_for "tab mode: $standard_pid standard -> $eu_pid eu" 5 && mode_bar_has "tabs=eu" && ! grep -q "mode: switching\|mode: now " "$TRACE"'
   check "the Standard chat of the tab ends" 'wait_file_has "^$standard_pid stop" "$STATE/sessions" 20'
   check "zeus runs with --eu --no-open in the shared workspace ~/Code/zeus" 'grep -q "\"pid\":$eu_pid,\"args\":\[\"--eu\",\"--no-open\"\],\"cwd\":\"[^\"]*/Code/zeus\"" "$STATE/zeus-starts"'
+  check "the isolated EU session has no integrations socket (simple EU has it, simple.sh)" \
+    'grep "\"pid\":$eu_pid," "$STATE/zeus-starts" | grep -q "\"integrations\":false"'
   check "EU and Standard open the same workspace" \
     '[ "$(python3 -c "import json,sys; print(len({json.loads(x)[\"cwd\"] for x in open(sys.argv[1])}))" "$STATE/zeus-starts")" = 1 ]'
   check "the EU chat page loads" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/$eu_pid" $PAGE_LOAD_LIMIT && sleep 1'

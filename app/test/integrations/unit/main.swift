@@ -216,9 +216,9 @@ var table: [pid_t: PeerFacts] = [
     212: process(212, 211, node, [node, "/x/dist/integrations-mcp.mjs"]),
 ]
 let facts = FakeFacts(table: table)
-let sessions = [BrokerSession(pid: 100, live: true, standard: true, launchID: "aaa"),
-                BrokerSession(pid: 200, live: true, standard: true, launchID: "bbb"),
-                BrokerSession(pid: 300, live: true, standard: false, launchID: "ccc")]
+let sessions = [BrokerSession(pid: 100, live: true, allowed: true, launchID: "aaa"),
+                BrokerSession(pid: 200, live: true, allowed: true, launchID: "bbb"),
+                BrokerSession(pid: 300, live: true, allowed: false, launchID: "ccc")]
 table[300] = process(300, 1)
 facts.table = table
 
@@ -231,7 +231,7 @@ check("Claude Code is refused as a launcher", CallerRules.launcher(peer: table[1
 check("an EU session is refused as a launcher", CallerRules.launcher(peer: table[300]!, launch: "ccc", sessions: sessions, facts: facts) == .refused)
 check("another launch ID is refused", CallerRules.launcher(peer: table[100]!, launch: "zzz", sessions: sessions, facts: facts) == .wrongLaunch)
 check("an ended session is refused", CallerRules.launcher(peer: table[100]!, launch: "aaa",
-      sessions: [BrokerSession(pid: 100, live: false, standard: true, launchID: "aaa")], facts: facts) == .refused)
+      sessions: [BrokerSession(pid: 100, live: false, allowed: true, launchID: "aaa")], facts: facts) == .refused)
 
 func adapter(_ peer: pid_t, session: pid_t = 100, claude: pid_t? = 111, running: Bool = true) -> CallerRules.AdapterDecision {
     CallerRules.adapter(peer: table[peer]!, session: session, claude: claude, running: running, launcherExecutable: node, facts: facts)

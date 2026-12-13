@@ -363,7 +363,7 @@ check("each item trusts only the app", dump.count("applications (1):") >= 2 and 
 listed = status(tab1)
 row = listed["connections"][0] if listed and listed["connections"] else {}
 check("the status row: account, site, read only in Zeus, Standard only", row.get("account") == {"name": "Test User A", "email": "a@standin.test"}
-      and row.get("access") == "read" and row.get("enforcedBy") == "zeus" and row.get("modes") == ["standard"] and row.get("state") == "idle")
+      and row.get("access") == "read" and row.get("enforcedBy") == "zeus" and row.get("modes") == ["standard", "eu"] and row.get("state") == "idle")
 
 print("grant: resources, sheet, cancel, share")
 request_id = post({"type": "integration-resources", "connection": connection})
@@ -1004,5 +1004,5 @@ check("the client's Keychain item is gone and the own one stays",
 audit = (INT / "audit.jsonl").read_text()
 check("the audit and the trace hold no token, file text, address or account", not any(
     word in audit + trace() for word in ["access-", "refresh-", "invoice process", "own.sharepoint.test", "a@own.example", "Test User A"]))
-
+exec(compile((TEST_DIR / "e2e_eu.py").read_text(), "e2e_eu.py", "exec"))
 finish()

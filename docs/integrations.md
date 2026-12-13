@@ -16,8 +16,8 @@ The code is in `app/Sources/Zeus/Integrations`.
 
 1. In Settings > Integrations, the consultant chooses **+ Atlassian**, confirms the native sheet, and signs in in the system browser.
 2. The consultant shares chosen Jira projects and Confluence spaces of that connection with one Zeus project, and confirms the native sheet.
-3. The app starts every Standard tab with `ZEUS_INTEGRATIONS_PROTOCOL=1` and `ZEUS_INTEGRATIONS_SOCKET=<socket path>`.
-   EU sessions and automation runs never get these variables.
+3. The app starts every Standard tab and every simple EU tab with `ZEUS_INTEGRATIONS_PROTOCOL=1` and `ZEUS_INTEGRATIONS_SOCKET=<socket path>`.
+   Isolated EU sessions (`isolation` true in the EU profile, decided when the session starts) and automation runs never get these variables.
    Before each Claude Code start, the `zeus` launcher gets a one-time ticket from the broker and gives the adapter to Claude Code with `--mcp-config`.
 4. The adapter redeems the ticket and lists its tools: `list_connections`, `jira_get_issue`, and `jira_search`, and with the capability `confluence.read` `confluence_get_page` and `confluence_search`.
 5. For each call, the broker finds the tab, its Claude Code process, and its session.
@@ -42,7 +42,7 @@ The first message of a connection must be `hello`.
 
 The broker reads the peer pid of each connection (`LOCAL_PEERPID`), and the parent, start time, executable, and arguments of each process (`IntegrationAuth.swift`).
 
-- A **launcher** `hello` is accepted only from the pid of a live Standard session of the app, or from a direct child of it with the same executable whose first argument ends with `/dist/zeus.mjs` (the launcher that an update starts).
+- A **launcher** `hello` is accepted only from the pid of a live Standard or simple EU session of the app, or from a direct child of it with the same executable whose first argument ends with `/dist/zeus.mjs` (the launcher that an update starts).
   The Zeus Editor server and other children of the launcher are refused.
 - An **adapter** `hello` needs a ticket that the launcher channel of that session got.
   The launcher's latest `launch-state` must name a running Claude Code process under the session, and the adapter must be at most 2 levels under that process with the launcher's executable.
@@ -73,7 +73,7 @@ Protocol 1 has no write operation: a write tool or an unknown tool gets `unknown
 
 For each `call`, the broker runs these checks in order; the first failure answers, and nothing goes to the provider:
 
-1. The channel: the session is alive and Standard, its launcher channel is open, and its latest `launch-state` runs the same Claude Code process (same pid and start time). Else `channel-stale`.
+1. The channel: the session is alive and is a Standard or simple EU session, its launcher channel is open, and its latest `launch-state` runs the same Claude Code process (same pid and start time). Else `channel-stale`.
 2. The session ID of that `launch-state`. Else `try-again`.
 3. `zeus.py version` lists `integrations policy` (kept for 10 minutes, asked again after a failure). Else `zeus-too-old`.
 4. `integrations policy --session <id> --claude-pid <pid> --use` (at most 10 seconds) and the app's own Client names check. Else `not-eligible` with the zeus `reason` and `message`, or `policy-unavailable`.
@@ -212,7 +212,7 @@ The page posts messages whose `type` starts with `integration` to `window.webkit
 The app accepts a message only from the main frame of the chat page of a live chat tab: the origin and the path of the frame and of the page must equal those of the tab's chat URL (`/chat/<launch ID>`).
 It ignores messages from Zeus Editor pop-ups and review pages, from artifact frames, and from a page of another `127.0.0.1` port in the tab.
 `requestId` must match `^[A-Za-z0-9_-]{1,64}$`.
-An EU tab gets only `integrations-status` with `thisTab.state` `eu` and no providers, connections, or attempts; every other message gets `not-in-standard-tab`.
+A Standard tab and a simple EU tab get the same answers. An isolated EU tab gets only `integrations-status` with `thisTab.state` `eu` and no providers, connections, or attempts; every other message gets `not-in-standard-tab`.
 
 | Message | Sheet | Answer |
 |---|---|---|
@@ -281,7 +281,7 @@ Atlassian was added when all of these held:
 
 1. The three parts (zeus, the app, Zeus Editor) are released.
 2. A live check on a real Atlassian Cloud site passed in a debug build beside the installed app, with a test keychain: connect, share one Jira project, search it and read one issue with its link, `out-of-grant` for an unshared project, no grant for a zero-data-copy project, and no token, issue key, text or account name in the audit or trace. The site was one the maintainer already used, not the Apolix IT pilot tenant.
-   A simulated-Mac check (`app/test/sim/run.sh --eu-simple`, no account) also passed: an EU tab gets only the eu status and no integrations socket.
+   A simulated-Mac check (`app/test/sim/run.sh --eu-simple`, no account) also passed: an isolated EU tab gets only the eu status and no integrations socket.
 3. The five operations, the pinned hosts (`AtlassianBinding.pinnedHosts`), and the read scopes (`AtlassianBinding.jiraScopes`) are checked against the real v2 endpoint, and the binding matches them.
 
 Confluence was added when this also held:
@@ -306,7 +306,7 @@ Each test uses only stand-ins: no real tenant and no real account.
 - `app/test/integrations/run.sh unit` builds the broker files without the app and checks the registry MAC, tampering, `newer`, a missing key item, a put-back older copy, a stop between the two writes, a locked Keychain, grant increases and decreases, the project instance, the launcher and adapter rules against fake process tables (the Zeus Editor server, a peer in another tab's tree, a Claude Code child, pid reuse), tickets, the broker over its socket, the sign-in checks (resource, issuer, pins, S256, state, `iss`, read scopes, 3xx), the tool-shape check, the arguments, the JQL builder, ADF to text, the output bounds, the result checks, the error mapping, and a cancel during a reconnect against the stand-in (the connection keeps its Keychain item).
 - `app/test/integrations/run.sh e2e` runs the debug app with a temporary home folder, a test keychain, the stand-in, and the stub launcher (`app/test/integrations/stubs`): connect with two sites, grant, call, and cite; zero provider calls for each refusal (no project, another project, a project switch, an out-of-grant key, paused, signed out, automation, an unknown tool, a raw write op, a spent ticket); `out-of-grant` for a moved issue; `provider-boundary-violation`; `policy-changed` for a pause during a call; refresh rotation; `needs-sign-in` after revocation; `different-account` and a reconnect; `rate-limited`, `offline`, `timeout`, `approval-needed`, and `provider-changed` for both tool-shape changes; `zeus-too-old`; `keychain-unavailable` for an item that macOS does not give and for a locked keychain; a launcher that does not hold the broker's listening socket; sign-out with revocation, also during a reconnect; a reset during a connect; and an audit and a trace without a sentinel, token, ticket, email, account, site, or issue key.
 - `app/test/sim/run.sh --integrations` checks the bridge and the sheets in the real app: messages from a review pop-up, an artifact frame, or a page of another `127.0.0.1` port are ignored; Return presses Cancel; an increase without **Share** changes nothing; a decrease applies before the answer; **Open in a new tab** opens a new tab that resumes the session with the draft and then closes the old tab and its Claude Code, keeps the old tab when the resume fails or the old tab becomes busy meanwhile, and refuses a busy tab and a tab whose launcher does not answer.
-  `app/test/sim/run.sh --eu-simple` checks that an EU tab gets only the `eu` status and that EU sessions get no socket.
+  `app/test/sim/run.sh --eu-simple` checks that a simple EU tab gets the status of a Standard tab and the socket, and `--eu` that an isolated EU session gets no socket.
 
 - `app/test/integrations/microsoft-standin.py` stands in for Entra and Graph: two organizations, a site and a OneDrive folder tree, search, downloads behind a redirect, and a real one-page PDF.
 

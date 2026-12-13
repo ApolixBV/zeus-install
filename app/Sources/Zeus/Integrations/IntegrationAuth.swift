@@ -84,12 +84,13 @@ enum SocketPeer {
     }
 }
 
-/// A Standard session of the app that a launcher may speak for: its pid and launch ID.
+/// A session of the app that a launcher may speak for (Standard or simple EU): its pid and launch ID.
 struct BrokerSession: Equatable {
     let pid: pid_t
-    /// True while the session is Standard and `starting` or `running`.
+    /// True while the session is `starting` or `running`.
     let live: Bool
-    let standard: Bool
+    /// False for an isolated EU session: the broker never accepts it.
+    let allowed: Bool
     let launchID: String?
 }
 
@@ -104,7 +105,7 @@ enum CallerRules {
     /// The launcher `hello`: the peer is the pid of a live Standard session S, or a direct child of S with the same
     /// executable whose first argument is a path that ends with `/dist/zeus.mjs` (the launcher of an update).
     static func launcher(peer: PeerFacts, launch: String?, sessions: [BrokerSession], facts: ProcessFactsSource) -> LauncherDecision {
-        let usable = sessions.filter { $0.live && $0.standard }
+        let usable = sessions.filter { $0.live && $0.allowed }
         var found: BrokerSession?
         if let session = usable.first(where: { $0.pid == peer.pid }) {
             found = session

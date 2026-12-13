@@ -318,7 +318,7 @@ final class IntegrationBroker {
     func updateSessions(_ list: [BrokerSession]) {
         queue.async { [self] in
             sessions = list
-            let live = Set(list.filter { $0.live && $0.standard }.map(\.pid))
+            let live = Set(list.filter { $0.live && $0.allowed }.map(\.pid))
             for channel in channels.values where channel.role != .none && !live.contains(channel.session) {
                 bye(channel, "tab-closed")
             }
@@ -508,7 +508,7 @@ final class IntegrationBroker {
     /// `launch-state` runs C; then the session ID of that state.
     private func channelCheck(_ channel: BrokerChannel) -> Result<String, IntegrationError> {
         guard !channel.closed, let launcher = channel.launcher, !launcher.closed, launchers[channel.session] === launcher,
-              sessions.contains(where: { $0.pid == channel.session && $0.live && $0.standard }),
+              sessions.contains(where: { $0.pid == channel.session && $0.live && $0.allowed }),
               launcher.running, let claude = channel.claude, launcher.claude == claude,
               facts.facts(claude)?.start == channel.claudeStart else { return .failure(IntegrationError("channel-stale")) }
         guard let sessionID = launcher.sessionID, ZeusPolicy.isSessionID(sessionID) else { return .failure(IntegrationError("try-again")) }
