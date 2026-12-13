@@ -764,7 +764,7 @@ final class IntegrationCenter {
         }
     }
 
-    /// The status event of a Standard tab (work queue).
+    /// The status event of a Standard or simple EU tab (work queue).
     private func status(broker: IntegrationBroker, session pid: pid_t, idle: Bool, microsoft: Bool) -> [String: Any] {
         let (tabState, detail) = broker.tabState(session: pid)
         let canReopen = idle && (tabState == "new-tab-needed" || tabState == "missing-file")

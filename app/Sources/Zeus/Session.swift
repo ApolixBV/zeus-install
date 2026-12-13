@@ -83,7 +83,11 @@ final class ZeusSession: TerminalSource {
     /// of an automation run.
     init(mode: ZeusMode = .standard, project: String? = nil) throws {
         self.mode = mode
-        integrationsAllowed = mode == .standard || !EUProfile.isolated
+        // One read of the EU profile decides both the integrations and the vault path of this launch: a second read
+        // could see an update of the file. An EU profile that cannot be read gives no integrations.
+        let profile = EUProfile.load()
+        let isolated = mode == .eu && profile.isolation
+        integrationsAllowed = mode == .standard || (profile.found && !profile.isolation)
         startedAt = Date()
         // A Standard and a simple EU session get the socket of the integrations broker (docs/integrations.md); an
         // isolated EU session never does.
@@ -98,7 +102,6 @@ final class ZeusSession: TerminalSource {
             throw NSError(domain: "Zeus", code: 2, userInfo: [NSLocalizedDescriptionKey:
                 "The Zeus workspace is not in ~/Code/zeus. Run the Zeus setup."])
         }
-        let isolated = mode == .eu && EUProfile.isolated
         if isolated, !EUVault.isOpen {
             throw NSError(domain: "Zeus", code: 5, userInfo: [NSLocalizedDescriptionKey:
                 "The EU vault is locked. Start the EU chat again to unlock it with Touch ID."])

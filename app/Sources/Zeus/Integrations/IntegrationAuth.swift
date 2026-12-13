@@ -102,7 +102,7 @@ enum CallerRules {
         case wrongLaunch
     }
 
-    /// The launcher `hello`: the peer is the pid of a live Standard session S, or a direct child of S with the same
+    /// The launcher `hello`: the peer is the pid of a live Standard or simple EU session S, or a direct child of S with the same
     /// executable whose first argument is a path that ends with `/dist/zeus.mjs` (the launcher of an update).
     static func launcher(peer: PeerFacts, launch: String?, sessions: [BrokerSession], facts: ProcessFactsSource) -> LauncherDecision {
         let usable = sessions.filter { $0.live && $0.allowed }

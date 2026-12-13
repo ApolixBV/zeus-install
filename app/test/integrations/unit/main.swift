@@ -228,7 +228,7 @@ check("the update launcher (direct child, dist/zeus.mjs) is a launcher",
 check("the Zeus Editor server child is refused", CallerRules.launcher(peer: table[102]!, launch: "aaa", sessions: sessions, facts: facts) == .refused)
 check("a child with another executable is refused", CallerRules.launcher(peer: table[103]!, launch: nil, sessions: sessions, facts: facts) == .refused)
 check("Claude Code is refused as a launcher", CallerRules.launcher(peer: table[111]!, launch: nil, sessions: sessions, facts: facts) == .refused)
-check("an EU session is refused as a launcher", CallerRules.launcher(peer: table[300]!, launch: "ccc", sessions: sessions, facts: facts) == .refused)
+check("a session that is not allowed (isolated EU) is refused as a launcher", CallerRules.launcher(peer: table[300]!, launch: "ccc", sessions: sessions, facts: facts) == .refused)
 check("another launch ID is refused", CallerRules.launcher(peer: table[100]!, launch: "zzz", sessions: sessions, facts: facts) == .wrongLaunch)
 check("an ended session is refused", CallerRules.launcher(peer: table[100]!, launch: "aaa",
       sessions: [BrokerSession(pid: 100, live: false, allowed: true, launchID: "aaa")], facts: facts) == .refused)

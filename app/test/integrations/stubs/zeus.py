@@ -124,6 +124,7 @@ def policy(args):
                     blocked.append("window-mismatch")
                 if record.get("automation"):
                     blocked.append("automation")
+                mode = "simple-eu" if record.get("mode") == "eu" else "standard"
                 automation = bool(record.get("automation"))
                 project_id = record.get("project_id")
                 if not project_id:

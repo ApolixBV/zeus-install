@@ -362,7 +362,7 @@ dump = subprocess.run(["security", "dump-keychain", "-a", str(KEYCHAIN)], captur
 check("each item trusts only the app", dump.count("applications (1):") >= 2 and "Zeus-dev.app" in dump)
 listed = status(tab1)
 row = listed["connections"][0] if listed and listed["connections"] else {}
-check("the status row: account, site, read only in Zeus, Standard only", row.get("account") == {"name": "Test User A", "email": "a@standin.test"}
+check("the status row: account, site, read only in Zeus, Standard and EU", row.get("account") == {"name": "Test User A", "email": "a@standin.test"}
       and row.get("access") == "read" and row.get("enforcedBy") == "zeus" and row.get("modes") == ["standard", "eu"] and row.get("state") == "idle")
 
 print("grant: resources, sheet, cancel, share")

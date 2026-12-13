@@ -14,7 +14,7 @@ editor = HOME / ".claude" / "plugins" / "cache" / "stand-in" / "zeus-editor" / "
 subprocess.run(["defaults", "write", SUITE, "zeusMode", "eu"], check=True)
 start_app("eu")
 tab = started_tab("the app starts a simple EU tab")
-check("the simple EU session got the socket variables", f'{tab} start {{"eu":true,"socket":true' in (STATE / "launcher.log").read_text())
+check("the simple EU session got the socket and protocol 1", f'{tab} start {{"eu":true,"socket":true,"protocol":"1"' in (STATE / "launcher.log").read_text())
 eu_status = status(tab)
 check("a simple EU tab is on, not eu", eu_status and eu_status["thisTab"]["state"] == "on")
 request_id = post({"type": "integration-connect", "provider": "atlassian"})
@@ -27,6 +27,9 @@ done = event(tab, lambda item: item.get("type") == "integration-connect-progress
              and item.get("phase") == "done", 30)
 need("a simple EU tab connects", done)
 eu_connection = done["connection"]
+request_id = post({"type": "integration-resources", "connection": eu_connection})
+picker = event(tab, lambda item: item.get("type") == "integration-resources" and item.get("requestId") == request_id)
+check("a simple EU tab lists the Jira projects of the account", picker and [p["key"] for p in picker["jiraProjects"]] == ["ALPHA", "BRAVO"])
 request_id = post({"type": "integration-grant", "connection": eu_connection, "project": "acme", "jiraProjects": ["10001"]})
 press(1, "grant")
 check("a simple EU tab shares a project", (result(tab, request_id) or {}).get("ok"))
