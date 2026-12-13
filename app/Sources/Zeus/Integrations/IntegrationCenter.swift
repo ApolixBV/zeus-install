@@ -81,16 +81,16 @@ final class IntegrationCenter {
     /// At quit: the channels close; only the registry and the Keychain items stay.
     func stop() { broker?.stop() }
 
-    /// The variables of a Standard `zeus` session. EU sessions and automation runs never get them.
-    func sessionEnvironment(mode: ZeusMode) -> [String: String] {
-        guard mode == .standard, let broker, let path = broker.socketPath, !broker.startFailed else { return [:] }
+    /// The variables of a Standard or simple EU `zeus` session. Isolated EU sessions and automation runs never get them.
+    func sessionEnvironment(allowed: Bool) -> [String: String] {
+        guard allowed, let broker, let path = broker.socketPath, !broker.startFailed else { return [:] }
         return ["ZEUS_INTEGRATIONS_PROTOCOL": "1", "ZEUS_INTEGRATIONS_SOCKET": path]
     }
 
     /// The sessions of the app changed (main queue).
     func sessionsChanged() {
         let list = SessionManager.shared.sessions.map {
-            BrokerSession(pid: $0.pid, live: $0.isAlive, standard: $0.mode == .standard, launchID: $0.launchID)
+            BrokerSession(pid: $0.pid, live: $0.isAlive, allowed: $0.integrationsAllowed, launchID: $0.launchID)
         }
         broker?.updateSessions(list)
     }
@@ -120,7 +120,7 @@ final class IntegrationCenter {
             Trace.log("integrations: message ignored (no request id)")
             return true
         }
-        if tab.mode == .standard { pages.add(webView) }
+        if tab.session.integrationsAllowed { pages.add(webView) }
         Trace.log("integrations: message \(type)")
         if type == "integrations-status" {
             if IntegrationJSON.int(message["microsoft"]) == 1 { microsoftPages.add(webView) } else { microsoftPages.remove(webView) }
@@ -132,7 +132,7 @@ final class IntegrationCenter {
             resources(message, tab: tab, page: webView, requestId: requestID)
             return true
         }
-        guard tab.mode == .standard else {
+        guard tab.session.integrationsAllowed else {
             result(webView, requestID, .failure(IntegrationError("not-in-standard-tab")))
             return true
         }
@@ -346,7 +346,7 @@ final class IntegrationCenter {
                   "truncated": truncated, "confluenceSpaces": spaces.map(\.json), "confluenceTruncated": spacesTruncated,
                   "confluence": confluence as Any? ?? NSNull(), "error": errorJSON], to: page)
         }
-        guard tab.mode == .standard, let broker else { answer([], false, IntegrationError("not-in-standard-tab")); return }
+        guard tab.session.integrationsAllowed, let broker else { answer([], false, IntegrationError("not-in-standard-tab")); return }
         broker.work.async {
             let (state, registry) = broker.registryState()
             if state == .ok, let connection = registry?.connection(id), connection.provider == MicrosoftBinding.providerID {
@@ -738,7 +738,7 @@ final class IntegrationCenter {
 
     private func sendStatus(to page: WKWebView, requestId: String?) {
         guard let tab = tabs?().first(where: { $0.webView === page }) else { return }
-        guard tab.mode == .standard else {
+        guard tab.session.integrationsAllowed else {
             var event: [String: Any] = ["type": "integrations-status", "thisTab": ["state": "eu", "detail": NSNull(), "canReopen": false],
                                         "providers": [Any](), "connections": [Any](), "attempts": [Any]()]
             if let requestId { event["requestId"] = requestId }
@@ -764,7 +764,7 @@ final class IntegrationCenter {
         }
     }
 
-    /// The status event of a Standard tab (work queue).
+    /// The status event of a Standard or simple EU tab (work queue).
     private func status(broker: IntegrationBroker, session pid: pid_t, idle: Bool, microsoft: Bool) -> [String: Any] {
         let (tabState, detail) = broker.tabState(session: pid)
         let canReopen = idle && (tabState == "new-tab-needed" || tabState == "missing-file")
@@ -807,7 +807,7 @@ final class IntegrationCenter {
             return ["id": connection.id, "provider": connection.provider, "displayName": connection.displayName,
                     "account": ["name": connection.accountName, "email": connection.accountEmail as Any? ?? NSNull()],
                     "site": ["name": connection.siteName, "url": connection.siteURL], "access": "read", "enforcedBy": "zeus",
-                    "modes": ["standard"], "state": live.state, "message": message, "retryAfter": live.retryAfter as Any? ?? NSNull(),
+                    "modes": ["standard", "eu"], "state": live.state, "message": message, "retryAfter": live.retryAfter as Any? ?? NSNull(),
                     "checkedAt": live.checkedAt as Any? ?? NSNull(), "grants": grants]
         }
         let attempts: [[String: Any]] = broker.signIns.all.filter { microsoft || $0.provider != MicrosoftBinding.providerID }.map {

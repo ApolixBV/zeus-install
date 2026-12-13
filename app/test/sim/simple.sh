@@ -30,8 +30,13 @@ PY
   # An EU vault disk image from earlier tests of EU with isolation: simple EU does not use it.
   BUNDLE="$SANDBOX/Library/Application Support/Zeus/eu-vault.sparsebundle"
   mkdir -p "$BUNDLE"
+  # The status request reads the integrations registry key: a disposable keychain, never the login keychain of this Mac.
+  # integrations_cleanup (integrations.sh, run by the cleanup of run.sh) deletes it, also after a failed need or an interrupt.
+  INT_KEYCHAIN="$WORK/eu/simple.keychain-db"
+  security create-keychain -p "$(uuidgen)" "$INT_KEYCHAIN"
+  security set-keychain-settings "$INT_KEYCHAIN"
   # A Touch ID that the app must never ask for: the test answer fails, and the trace names each question.
-  launch_app eu-simple ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_EURO_RATE_URL="file://$STATE/euro-rate.xml"
+  launch_app eu-simple ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_KEYCHAIN="$INT_KEYCHAIN" ZEUS_APP_EURO_RATE_URL="file://$STATE/euro-rate.xml"
   need "the app opens a Standard chat" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1'
   check "Standard runs without the read block, though an EU vault disk image is on this Mac" \
     'wait_for "jail: off: simple EU (no isolation)" 10 && ! grep -q "jail: on" "$TRACE" && [ ! -e "$SANDBOX/Library/Application Support/Zeus/jail/standard.sb" ]'
@@ -45,14 +50,12 @@ PY
   check "zeus runs with --eu --no-open in ~/Code/zeus, the workspace of Standard" \
     'wait_file_has "\"pid\":$eu_pid,\"args\":\[\"--eu\",\"--no-open\"\],\"cwd\":\"[^\"]*/Code/zeus\"" "$STATE/zeus-starts" 20'
   check "the EU chat page loads" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/$eu_pid" $PAGE_LOAD_LIMIT && sleep 1'
-  # Settings > Integrations (docs/integrations.md): an EU tab gets only the eu status and can change nothing, and only the
-  # Standard session gets the socket of the integrations broker.
+  # Settings > Integrations (docs/integrations.md): a simple EU tab is the same as a Standard tab (its status is not eu), and
+  # both sessions get the socket of the integrations broker. Isolated EU gets none (eu.sh).
   act 'test-post:{"type":"integrations-status","requestId":"eu-1"}'
-  check "an EU tab gets only the eu status of Settings > Integrations" 'wait_for "integrations: status thisTab=eu" 10'
-  act 'test-post:{"type":"integration-connect","requestId":"eu-2","provider":"atlassian"}'
-  check "an EU tab can change no integration (not-in-standard-tab)" 'wait_for "integrations: result not-in-standard-tab" 10'
-  check "the EU session has no integrations socket; the Standard session has it" \
-    'grep "\"pid\":$eu_pid," "$STATE/zeus-starts" | grep -q "\"integrations\":false" && grep -v "\"--eu\"" "$STATE/zeus-starts" | grep -q "\"integrations\":true"'
+  check "a simple EU tab gets the status of a Standard tab, not eu" 'wait_for "integrations: status thisTab=[a-z-]*" 10 && ! grep -q "integrations: status thisTab=eu" "$TRACE"'
+  check "the simple EU session and the Standard session both have the integrations socket" \
+    'grep "\"pid\":$eu_pid," "$STATE/zeus-starts" | grep -q "\"integrations\":true" && grep -v "\"--eu\"" "$STATE/zeus-starts" | grep -q "\"integrations\":true"'
   check "no Touch ID, no vault, and no vault question" \
     '! grep -q "vault: \|mode: eu vault" "$TRACE" && ! mount | grep -qF "$SANDBOX/.zeus/eu" && [ ! -e "$SANDBOX/.zeus/eu/.zeus-vault" ]'
   check "the EU tab is not refused for a missing vault" '! grep -q " no-vault" "$STATE/sessions"'
@@ -127,7 +130,7 @@ XML
   while kill -0 "$APP_PID" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 0.5; waited=$((waited + 1)); done
   check "the EU tab record is in the app folder, as the Standard record" \
     '[ -f "$SANDBOX/Library/Application Support/Zeus/restore-eu.json" ] && grep -q "$eu_chat" "$SANDBOX/Library/Application Support/Zeus/restore-eu.json" && [ ! -e "$SANDBOX/.zeus/eu/editor/app" ]'
-  launch_app eu-simple-restore ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  launch_app eu-simple-restore ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_KEYCHAIN="$INT_KEYCHAIN" ZEUS_APP_TEST_RESTORE=1
   check "both tabs open again, each in its own mode and order, with no Touch ID" \
     'wait_for "restore: 1 EU tabs ready" 30 && wait_for "restore: 2 tabs in 1 windows" 20 && wait_count "state: running(" 2 $PAGE_LOAD_LIMIT && mode_bar_has "tabs=standard,eu" && ! grep -q "vault: " "$TRACE"'
   check "each chat resumes in its own mode" \
@@ -228,7 +231,7 @@ switch_before_hand_over() {
   echo "A mode switch before the hand-over of the first chat: the timer of the old page does not act on the new chat"
   rm -f "$STATE/slow-page"
   touch "$STATE/no-chat-ready"
-  launch_app eu-simple-switch ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_PAGE_LOAD_WAIT=10
+  launch_app eu-simple-switch ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_KEYCHAIN="$INT_KEYCHAIN" ZEUS_APP_TEST_PAGE_LOAD_WAIT=10
   need "the first chat page loads, and it does not say chat-ready" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/" $PAGE_LOAD_LIMIT'
   local old_pid new_pid target=eu
   old_pid="$(last_pid)"
@@ -258,7 +261,7 @@ not_safe_while_starting() {
   echo
   echo "A tab where Zeus starts or resumes: the mode switch and the update wait, Cmd+W and the quit do not"
   rm -f "$STATE/slow-start" "$STATE/slow-resume" "$STATE/no-chat-ready" "$STATE/slow-page"
-  launch_app eu-simple-starting ZEUS_APP_TEST_VAULT_AUTH=fail
+  launch_app eu-simple-starting ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_KEYCHAIN="$INT_KEYCHAIN"
   need "the app opens a chat" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/" $PAGE_LOAD_LIMIT && sleep 1'
   # The zeus of the next tab prints its chat URL only after 120 s.
   echo 120000 >"$STATE/slow-start"
@@ -267,7 +270,7 @@ not_safe_while_starting() {
   starting_readers "starting" "$(last_pid)" simple-5-starting
   rm -f "$STATE/slow-start"
 
-  launch_app eu-simple-keep ZEUS_APP_TEST_VAULT_AUTH=fail
+  launch_app eu-simple-keep ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_KEYCHAIN="$INT_KEYCHAIN"
   need "the app opens a chat" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/" $PAGE_LOAD_LIMIT && sleep 1'
   act test-keep-tabs-and-quit
   need "the app keeps its tab and quits" 'wait_for "restore: kept 1 tabs" 20'
@@ -275,7 +278,7 @@ not_safe_while_starting() {
   while kill -0 "$APP_PID" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 0.5; waited=$((waited + 1)); done
   # The kept session resumes only after 120 s.
   echo 120000 >"$STATE/slow-resume"
-  launch_app eu-simple-resuming ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  launch_app eu-simple-resuming ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_KEYCHAIN="$INT_KEYCHAIN" ZEUS_APP_TEST_RESTORE=1
   need "the kept tab opens again and resumes its session" 'wait_for "tab phase: [0-9]* starting -> resuming" 30'
   starting_readers "resuming" "$(last_pid)" simple-6-resuming
   rm -f "$STATE/slow-resume"

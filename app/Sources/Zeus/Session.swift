@@ -23,6 +23,9 @@ final class ZeusSession: TerminalSource {
     /// The mode of the session: `zeus` (Standard) or `zeus --eu` (EU). It never changes: a tab that switches its mode
     /// gets a new session.
     let mode: ZeusMode
+    /// True for a Standard session and a simple EU session; false with isolation, whose own empty MCP config keeps
+    /// integrations off. Fixed at the start: the profile can change while the session runs, its launch cannot.
+    let integrationsAllowed: Bool
     let pid: pid_t
     let startedAt: Date
     let log = TerminalLog()
@@ -80,9 +83,15 @@ final class ZeusSession: TerminalSource {
     /// of an automation run.
     init(mode: ZeusMode = .standard, project: String? = nil) throws {
         self.mode = mode
+        // One read of the EU profile decides both the integrations and the vault path of this launch: a second read
+        // could see an update of the file. An EU profile that cannot be read gives no integrations.
+        let profile = EUProfile.load()
+        let isolated = mode == .eu && profile.isolation
+        integrationsAllowed = mode == .standard || (profile.found && !profile.isolation)
         startedAt = Date()
-        // A Standard session gets the socket of the integrations broker (docs/integrations.md); EU sessions never do.
-        let env = ShellEnvironment.make(extra: IntegrationCenter.shared.sessionEnvironment(mode: mode))
+        // A Standard and a simple EU session get the socket of the integrations broker (docs/integrations.md); an
+        // isolated EU session never does.
+        let env = ShellEnvironment.make(extra: IntegrationCenter.shared.sessionEnvironment(allowed: integrationsAllowed))
         guard FileManager.default.isExecutableFile(atPath: Paths.zeusCommand) else {
             throw NSError(domain: "Zeus", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 "The zeus command is not installed (\(Paths.zeusCommand)). Run the Zeus setup."])
@@ -93,7 +102,6 @@ final class ZeusSession: TerminalSource {
             throw NSError(domain: "Zeus", code: 2, userInfo: [NSLocalizedDescriptionKey:
                 "The Zeus workspace is not in ~/Code/zeus. Run the Zeus setup."])
         }
-        let isolated = mode == .eu && EUProfile.isolated
         if isolated, !EUVault.isOpen {
             throw NSError(domain: "Zeus", code: 5, userInfo: [NSLocalizedDescriptionKey:
                 "The EU vault is locked. Start the EU chat again to unlock it with Touch ID."])

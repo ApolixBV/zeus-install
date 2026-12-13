@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 // The integrations broker (docs/integrations.md): a Unix socket in the app that the `zeus` launcher and the MCP adapter of
-// each Standard chat connect to. It authenticates each caller by its place in the process tree, asks zeus for the chat's
+// each Standard and simple EU chat connect to. It authenticates each caller by its place in the process tree, asks zeus for the chat's
 // project and policy, checks the grant, calls the provider, checks the result, and returns a bounded excerpt.
 
 final class BrokerChannel {
@@ -313,12 +313,12 @@ final class IntegrationBroker {
 
     // MARK: Sessions of the app
 
-    /// The Standard sessions of the app (main queue, after each change). A session that is no longer live closes its
+    /// The Standard and simple EU sessions of the app (main queue, after each change). A session that is no longer live closes its
     /// channels with `bye tab-closed`.
     func updateSessions(_ list: [BrokerSession]) {
         queue.async { [self] in
             sessions = list
-            let live = Set(list.filter { $0.live && $0.standard }.map(\.pid))
+            let live = Set(list.filter { $0.live && $0.allowed }.map(\.pid))
             for channel in channels.values where channel.role != .none && !live.contains(channel.session) {
                 bye(channel, "tab-closed")
             }
@@ -504,11 +504,11 @@ final class IntegrationBroker {
         CallContext(channel: channel, session: channel.session, claude: channel.claude, sessionID: channel.launcher?.sessionID)
     }
 
-    /// Check 1 and 2 on the broker queue: S is alive and Standard, its launcher channel is open, and its latest
+    /// Check 1 and 2 on the broker queue: S is alive and allowed (Standard or simple EU), its launcher channel is open, and its latest
     /// `launch-state` runs C; then the session ID of that state.
     private func channelCheck(_ channel: BrokerChannel) -> Result<String, IntegrationError> {
         guard !channel.closed, let launcher = channel.launcher, !launcher.closed, launchers[channel.session] === launcher,
-              sessions.contains(where: { $0.pid == channel.session && $0.live && $0.standard }),
+              sessions.contains(where: { $0.pid == channel.session && $0.live && $0.allowed }),
               launcher.running, let claude = channel.claude, launcher.claude == claude,
               facts.facts(claude)?.start == channel.claudeStart else { return .failure(IntegrationError("channel-stale")) }
         guard let sessionID = launcher.sessionID, ZeusPolicy.isSessionID(sessionID) else { return .failure(IntegrationError("try-again")) }

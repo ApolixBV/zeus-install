@@ -109,7 +109,7 @@ struct IntegrationConnection: Equatable {
             "id": id, "provider": provider, "displayName": displayName, "issuer": issuer, "resource": resource,
             "account": ["id": accountID, "name": accountName, "email": accountEmail as Any? ?? NSNull()],
             "site": ["cloudId": cloudID, "url": siteURL, "name": siteName],
-            "grantedScopes": grantedScopes, "access": "read", "modes": ["standard"], "paused": paused, "revision": revision,
+            "grantedScopes": grantedScopes, "access": "read", "modes": ["standard", "eu"], "paused": paused, "revision": revision,
             "createdAt": createdAt, "grants": grants.map(\.json),
         ]
     }

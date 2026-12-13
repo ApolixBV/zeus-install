@@ -163,7 +163,8 @@ eu_scenario() {
   # (install.sh --eu-status-line) before each EU session.
   mkdir -p "$SANDBOX/.claude"
   printf '{"statusLine": {"type": "command", "command": "node /sim/hud/1.0.0/line.cjs", "padding": 0}, "model": "opus"}\n' >"$SANDBOX/.claude/settings.json"
-  launch_app eu "${vault_env[@]}" ZEUS_APP_EURO_RATE_URL="file://$STATE/euro-rate.xml" ZEUS_APP_INSTALLER="$REPO_DIR/install.sh"
+  # Dummy broker variables of the parent process: no session may inherit them, and an isolated EU session gets none.
+  launch_app eu "${vault_env[@]}" ZEUS_INTEGRATIONS_SOCKET=/tmp/zsim-parent.sock ZEUS_INTEGRATIONS_PROTOCOL=9 ZEUS_APP_EURO_RATE_URL="file://$STATE/euro-rate.xml" ZEUS_APP_INSTALLER="$REPO_DIR/install.sh"
   need "the app opens a Standard chat" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1'
 
   check "the app start keeps the old EU workspace ~/Code/zeus-eu" \
@@ -228,9 +229,16 @@ eu_scenario() {
     'wait_for "tab mode: $standard_pid standard -> $eu_pid eu" 5 && mode_bar_has "tabs=eu" && ! grep -q "mode: switching\|mode: now " "$TRACE"'
   check "the Standard chat of the tab ends" 'wait_file_has "^$standard_pid stop" "$STATE/sessions" 20'
   check "zeus runs with --eu --no-open in the shared workspace ~/Code/zeus" 'grep -q "\"pid\":$eu_pid,\"args\":\[\"--eu\",\"--no-open\"\],\"cwd\":\"[^\"]*/Code/zeus\"" "$STATE/zeus-starts"'
+  check "the isolated EU session has no integrations socket (simple EU has it, simple.sh)" \
+    'grep "\"pid\":$eu_pid," "$STATE/zeus-starts" | grep -q "\"integrations\":false"'
   check "EU and Standard open the same workspace" \
     '[ "$(python3 -c "import json,sys; print(len({json.loads(x)[\"cwd\"] for x in open(sys.argv[1])}))" "$STATE/zeus-starts")" = 1 ]'
   check "the EU chat page loads" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/$eu_pid" $PAGE_LOAD_LIMIT && sleep 1'
+  # Settings > Integrations (docs/integrations.md): an isolated EU tab gets only the eu status and can change nothing.
+  act 'test-post:{"type":"integrations-status","requestId":"eu-1"}'
+  check "an isolated EU tab gets only the eu status of Settings > Integrations" 'wait_for "integrations: status thisTab=eu" 10'
+  act 'test-post:{"type":"integration-connect","requestId":"eu-2","provider":"atlassian"}'
+  check "an isolated EU tab can change no integration (not-in-standard-tab)" 'wait_for "integrations: result not-in-standard-tab" 10'
   check "before the EU session, the app gave EU Claude Code the status line of Standard" \
     'grep -q "eu status line: exit 0" "$TRACE" && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get(\"statusLine\", {}).get(\"command\") == \"node /sim/hud/1.0.0/line.cjs\" and \"model\" not in d else 1)" "$SANDBOX/.zeus/eu/claude/settings.json"'
   check "the title bar shows the EU tab, with the open vault" 'mode_bar_has "mode=eu enabled=true access=- cost=- vault=open"'

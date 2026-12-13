@@ -181,6 +181,9 @@ enum ShellEnvironment {
         env["ZEUS_APP"] = "1"
         // A new value at each app start: Zeus Editor keeps a passed EU start check (its preflight) for one app run.
         env["ZEUS_APP_RUN"] = runID
+        // Only the app gives a session the broker socket: a value of the parent process must not reach an isolated EU session.
+        env.removeValue(forKey: "ZEUS_INTEGRATIONS_SOCKET")
+        env.removeValue(forKey: "ZEUS_INTEGRATIONS_PROTOCOL")
         for (key, value) in extra { env[key] = value }
         return env
     }

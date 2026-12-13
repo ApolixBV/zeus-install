@@ -219,7 +219,7 @@ struct IntegrationError: Error, Equatable {
         case "unknown-connection": return "Zeus does not know this connection."
         case "unknown-project": return "Zeus does not know this project."
         case "provider-unavailable": return "This app is not available in this Zeus app."
-        case "not-in-standard-tab": return "Integrations work only in Standard chat tabs."
+        case "not-in-standard-tab": return "Integrations are off in isolated EU chat tabs."
         case "tab-busy": return "Zeus is working in this tab. Try again when the task ends."
         case "project-replaced": return "This project was renamed or made again. Share Jira with it again."
         default: return "Zeus integrations had an error."

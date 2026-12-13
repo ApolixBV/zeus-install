@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         AutomationCenter.shared.openChat = { [weak self] rule, project, draft in
             self?.openAutomationChat(mode: rule.mode == .eu ? .eu : .standard, project: project, draft: draft)
         }
-        // The integrations broker starts before the first tab, so that each Standard session gets its socket.
+        // The integrations broker starts before the first tab, so that each Standard and simple EU session gets its socket.
         IntegrationCenter.shared.tabs = { [weak self] in self?.chatTabs ?? [] }
         IntegrationCenter.shared.openTab = { [weak self] from, state in
             guard let self else { return nil }

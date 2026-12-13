@@ -26,10 +26,11 @@ const workspace = path.join(os.homedir(), 'Code', 'zeus');
 const socketPath = process.env.ZEUS_INTEGRATIONS_SOCKET || null;
 const eu = process.argv.includes('--eu');
 // The launcher keeps the variables in memory and gives them to no other child.
+const protocol = process.env.ZEUS_INTEGRATIONS_PROTOCOL || null;
 delete process.env.ZEUS_INTEGRATIONS_SOCKET;
 delete process.env.ZEUS_INTEGRATIONS_PROTOCOL;
 const log = (...parts) => fs.appendFileSync(path.join(state, 'launcher.log'), `${process.pid} ${parts.join(' ')}\n`);
-log('start', JSON.stringify({eu, socket: Boolean(socketPath), args: process.argv.slice(2)}));
+log('start', JSON.stringify({eu, socket: Boolean(socketPath), protocol, args: process.argv.slice(2)}));
 
 let sessionId = crypto.randomUUID();
 let claude = null;
