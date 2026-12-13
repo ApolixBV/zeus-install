@@ -173,7 +173,7 @@ share_scenario() {
     skip "the real Zeus accepts the activation record" "ZEUS_TEST_ZEUS_REPO does not name the zeus repo"
   fi
   check "the key of the app is in no trace and no output" '! grep -Eq "[0-9a-f]{64}" "$TRACE" "$WORK/share-2/app.out"'
-  # The captain's two tabs: a Standard tab and an EU tab side by side after the switch. Neither mounts the vault, and Standard has no read block.
+  # A Standard tab and an EU tab side by side after the switch: neither mounts the vault, and Standard has no read block.
   act test-new-eu-chat
   check "an EU tab opens beside the Standard tab" 'wait_for "session [0-9]* started (eu)" 60'
   check "neither tab mounts the vault and Standard runs without the read block" \

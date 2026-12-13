@@ -80,6 +80,13 @@ final class LegacyReview: ObservableObject {
         guard phase == .closed else { return }
         if let refusal = Self.refusal() { message = refusal; Trace.log("legacy review: refused: \(refusal)"); return }
         Self.setOpen(true)
+        // A run that began between the check above and the flag sees the flag and waits; one that is already starting is seen here.
+        if AutomationCenter.shared.isRunning {
+            Self.setOpen(false)
+            message = "Close every Zeus tab first: the old vault opens for the review, and no chat may run while it is open."
+            Trace.log("legacy review: refused: an automation run is starting")
+            return
+        }
         phase = .opening
         message = nil
         files = []

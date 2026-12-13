@@ -60,7 +60,10 @@ final class FileSharing {
         var active: ZeusVersions?
         switch step {
         case let .off(reason): result = .off(reason)
-        case .needsIsolationChoice: result = .needsIsolationChoice
+        case .needsIsolationChoice:
+            // Isolation is on again (the person followed a refused Go Back, or restored it): nothing is left to undo.
+            state.retirement = nil
+            result = .needsIsolationChoice
         case .waitingForRestart: result = .waitingForRestart
         case let .activate(found):
             do {
@@ -202,6 +205,15 @@ final class FileSharing {
         var state = loadState()
         guard let retirement = state.retirement else { return "Isolated EU was not turned off by the app." }
         // Zeus Editor reads the newest installed version's profile: after an update the saved file is not the one that counts.
+        if EUProfile.isolated {
+            do { try records.removeActivation() } catch { return error.localizedDescription }
+            state.retirement = nil
+            state.seenRun = nil
+            state.seenContract = nil
+            state.seenPolicy = nil
+            saveState(state)
+            return nil
+        }
         guard EUProfile.load().file == retirement.profile else {
             return "Zeus Editor now reads another EU profile than the one the app changed. Set \"isolation\" to true in the profile of the newest Zeus Editor by hand."
         }

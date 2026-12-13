@@ -53,12 +53,14 @@ final class FileSharingMenu: NSObject {
             }
         }
         // A way back is offered in every state while the app's undo record exists (an older Editor can read as off, a restart can be due).
-        if sharing.canRollback {
+        if sharing.canRollback, sharing.status != .needsIsolationChoice {
             alert.addButton(withTitle: "Go Back to Isolated EU…")
             actions.append { [weak self] in self?.confirmRollback() }
         }
-        alert.addButton(withTitle: actions.isEmpty ? "OK" : "Close")
-        actions.append {}
+        if actions.isEmpty || sharing.status != .needsIsolationChoice {
+            alert.addButton(withTitle: actions.isEmpty ? "OK" : "Close")
+            actions.append {}
+        }
         Trace.log("file sharing: dialog: \(alert.messageText) buttons: \(alert.buttons.map(\.title))")
         delegate?.ask(alert) { response in
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue

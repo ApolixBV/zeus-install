@@ -93,8 +93,12 @@ final class AutomationCenter {
     var isRunning: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return current != nil
+        return current != nil || starting
     }
+
+    /// A tick has passed its halt test and its runs have not all started or been put back. It counts as a run in progress, so a legacy
+    /// review that opens meanwhile is refused: `current` is only set after the network wait and the run folder.
+    private var starting = false
 
     func tick() {
         stateLock.lock()
@@ -211,8 +215,11 @@ final class AutomationCenter {
 
         var latest = parsed
         for (index, entry) in runs.enumerated() {
+            // starting is set before the review flag is read; the review sets its flag before it reads starting, so one side sees the other.
             stateLock.lock()
+            starting = true
             let halt = stopping || blocked || LegacyReview.archiveMounted
+            if halt { starting = false }
             stateLock.unlock()
             var wait: String? = halt ? "app busy" : waitForNetwork() ? nil : "no network"
             if wait == nil {
@@ -236,6 +243,9 @@ final class AutomationCenter {
             run(item, manual: entry.manual, state: &state)
             saveState(state)
         }
+        stateLock.lock()
+        starting = false
+        stateLock.unlock()
         // A file that can not be read keeps the runs and the LaunchAgent as they are.
         if !latest.unreadable {
             prune(latest)
