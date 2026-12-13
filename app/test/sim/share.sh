@@ -1,0 +1,207 @@
+# Shared files scenario of the app on a simulated Mac (app/test/sim/run.sh --share). Sourced by run.sh: it uses its helpers
+# (act, check, need, wait_for, launch_app, stop_app, ...), eu_sandbox of eu.sh and the vault helpers of vault.sh.
+# Shared files replace the live EU vault and the handover once Zeus and Zeus Editor are the compatible pair and the app was restarted.
+# The vault is a real encrypted disk image in the simulated home folder; its key is in a keychain file of the test, and the test
+# answers Touch ID (ZEUS_APP_TEST_VAULT_AUTH). The simulated zeus.py (payload/zeus_handoff.py) answers `version` and the legacy
+# review like the real Zeus. With ZEUS_TEST_ZEUS_REPO (a checkout of the private zeus repo) the real file_trust.py of Zeus also
+# verifies the signed records of the app.
+# check runs its test, in single quotes, with eval; ShellCheck does not see the variables in it.
+# shellcheck disable=SC2016,SC2034,SC2154
+
+# share_state_has <text>: the app writes the state of the shared files into the trace, and it has this text.
+share_state_has() {
+  local before
+  before="$(grep -c "file sharing state: " "$TRACE" || true)"
+  act test-share-state
+  wait_count "file sharing state: " $((before + 1)) 10 >/dev/null && grep "file sharing state: " "$TRACE" | tail -1 | grep -qF -- "$1"
+}
+
+# share_refresh: the app checks the versions again and the trace says what it found.
+share_refresh() {
+  local before
+  before="$(grep -c "file sharing: refresh: " "$TRACE" || true)"
+  act test-share-refresh
+  wait_count "file sharing: refresh: " $((before + 1)) 20 >/dev/null
+}
+
+# open_dialog: Zeus > Shared Files… shows its question (the versions are checked first, so the question comes after a moment).
+DIALOGS=0
+open_dialog() {
+  DIALOGS=$((DIALOGS + 1))
+  act test-share-dialog
+  wait_count "file sharing: dialog: " "$DIALOGS" 20 >/dev/null
+}
+
+# answer_notice: the notice that follows a change (done or refused) shows; OK closes it.
+NOTICES=0
+answer_notice() {
+  NOTICES=$((NOTICES + 1))
+  wait_count "file sharing: notice: " "$NOTICES" 20 >/dev/null
+  sleep 1
+  act test-alert:0
+  sleep 1
+}
+
+# close_tab: the selected chat tab closes and its session stops.
+close_tab() {
+  local n asked ended
+  n="$(stops)"
+  ended="$(grep -c " state: ended" "$TRACE" || true)"
+  asked="$(grep -c "close asks" "$TRACE" || true)"
+  act test-cmd-w
+  sleep 1
+  if [ "$(grep -c "close asks" "$TRACE" || true)" -gt "$asked" ]; then act test-alert:0; fi
+  wait_stops $((n + 1)) 20 || { fail "the tab closes and its session stops"; exit 1; }
+  wait_count " state: ended" $((ended + 1)) 20 >/dev/null || { fail "the session of the closed tab ends"; exit 1; }
+}
+
+# tree_hash <folder>: one hash over the names and bytes of every file below the folder.
+tree_hash() { (cd "$1" && find . -type f -not -name '.metadata_never_index' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -d' ' -f1); }
+
+# legacy_state_has <text>: the review writes its state into the trace, and it has this text.
+legacy_state_has() {
+  local before
+  before="$(grep -c "legacy review state: " "$TRACE" || true)"
+  act test-legacy-state
+  wait_count "legacy review state: " $((before + 1)) 10 >/dev/null && grep "legacy review state: " "$TRACE" | tail -1 | grep -qF -- "$1"
+}
+
+# zeus_verifies: the real Zeus (file_trust.py) verifies the activation record and the approval of the app.
+zeus_verifies() {
+  [ -n "${ZEUS_TEST_ZEUS_REPO:-}" ] || return 0
+  python3 -I - "$ZEUS_TEST_ZEUS_REPO/scripts" "$SANDBOX/.zeus" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import file_trust
+folder = sys.argv[2]
+key = file_trust.read_public_key(folder + "/legacy-app-public-key")
+activation = json.load(open(folder + "/legacy-activation.json"))
+ok = file_trust.valid(key, activation["signature"], "legacy-activation", str(activation["contract"]), activation["file_policy"], "restarted")
+sys.exit(0 if ok else 1)
+PY
+}
+
+share_scenario() {
+  echo
+  echo "Scenario share: shared files replace the live EU vault (version gate, restart, consent, rollback, legacy review)"
+  eu_sandbox
+  VAULT="$SANDBOX/.zeus/eu"
+  BUNDLE="$SANDBOX/Library/Application Support/Zeus/eu-vault.sparsebundle"
+  SHARE_STATE_FILE="$SANDBOX/Library/Application Support/Zeus/file-sharing.json"
+  ACTIVATION="$SANDBOX/.zeus/legacy-activation.json"
+  PROFILE="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor/sim/eu-profile.json"
+  EDITOR_DIST="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor/sim/dist"
+  VAULT_REAL="$(real_path "$VAULT")"
+  VAULT_KEYCHAIN="$WORK/vault/test.keychain-db"
+  mkdir -p "$WORK/vault" "$SANDBOX/Library/Application Support/Zeus"
+  security create-keychain -p "$(uuidgen)" "$VAULT_KEYCHAIN"
+  security set-keychain-settings "$VAULT_KEYCHAIN"
+  cp "$PROFILE" "$WORK/profile-isolated.json"
+  printf '{"contract": 6}\n' >"$SANDBOX/Code/zeus/.zeus-editor-contract.tmp"
+  mkdir -p "$SANDBOX/Code/zeus/.zeus"
+  mv "$SANDBOX/Code/zeus/.zeus-editor-contract.tmp" "$SANDBOX/Code/zeus/.zeus/editor-contract.json"
+  mkdir -p "$STATE"
+  # Zeus before this change: contract 6, no file policy.
+  printf '{"format": 1, "contract": 6, "commit": "old", "branch": "main", "commands": []}\n' >"$STATE/zeus-version"
+  local env_flags=(ZEUS_APP_TEST_VAULT_AUTH=allow ZEUS_APP_TEST_KEYCHAIN="$VAULT_KEYCHAIN")
+
+  launch_app share-1 "${env_flags[@]}"
+  need "the app opens a Standard chat" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1'
+
+  # The version gate: nothing changes while one of the two is old.
+  need "an old Zeus keeps shared files off" 'wait_for "file sharing: start: off" 30 && share_state_has "off (" && [ ! -e "$ACTIVATION" ]'
+  rm -f "$STATE/zeus-version"
+  check "a current Zeus with an old Zeus Editor keeps shared files off" 'share_refresh && share_state_has "off (" && [ ! -e "$ACTIVATION" ]'
+  printf '// attachment_keys: the list of attachment keys\n' >"$EDITOR_DIST/zeus-keys.mjs"
+  check "a current Zeus and Zeus Editor with isolation on ask the user first" 'share_refresh && share_state_has "isolation on: asks the user"'
+  check "no record of the shared files is written before the user answers" '[ ! -e "$ACTIVATION" ] && [ ! -e "$SANDBOX/.zeus/legacy-app-public-key" -o -f "$SANDBOX/.zeus/legacy-app-public-key" ]'
+
+  # The vault of the old setup, with files of the old handover: one clean, one that Zeus holds.
+  act test-vault-create
+  need "the old EU vault exists (made by the old setup)" 'wait_for "vault: create ok" 90 && vault_mounted'
+  mkdir -p "$VAULT/vault/acme"
+  printf 'Join orders to items on the order key.\n' >"$VAULT/vault/acme/notes.md"
+  printf 'SECRET customer list\n' >"$VAULT/vault/acme/leak.md"
+  printf '{"notes.md": {"id": "vault:0a1b2c3d", "vault": "notes.md"}, "leak.md": {"id": "vault:4e5f6a7b", "vault": "leak.md"}}\n' >"$VAULT/vault/acme/index.json"
+  VAULT_TREE="$(tree_hash "$VAULT/vault")"
+  act test-vault-lock
+  need "the vault locks again" '! vault_mounted || sleep 3; ! vault_mounted'
+  BUNDLE_BEFORE="$(tree_hash "$BUNDLE")"
+
+  # A tab is open: the choice is refused. Not Now changes nothing.
+  open_dialog
+  check "the question names the choice and the vault stays" 'wait_for "file sharing: dialog: Share cleared files between EU and Standard?" 20'
+  act test-alert:1
+  check "Not Now keeps isolation, the profile and the vault as they are" \
+    'wait_for "test alert: Share cleared files between EU and Standard? -> 1" 10 && cmp -s "$PROFILE" "$WORK/profile-isolated.json" && [ ! -e "$ACTIVATION" ] && [ "$(tree_hash "$BUNDLE")" = "$BUNDLE_BEFORE" ]'
+  open_dialog
+  act test-alert:0
+  check "a tab that is still open refuses the change" 'wait_for "file sharing: isolation off: Close every Zeus tab first" 20 && cmp -s "$PROFILE" "$WORK/profile-isolated.json"'
+  answer_notice
+  close_tab
+  # No chat window is open now: the questions are modal alerts, which the app answers itself (Turn Off Isolation, then OK).
+  act "test-modal-answers:0,0"
+  open_dialog
+  need "the user turns isolation off after the question: one atomic write of the profile" \
+    'wait_for "file sharing: isolation off: done" 30 && ! cmp -s "$PROFILE" "$WORK/profile-isolated.json" && python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))[\"isolation\"] is False else 1)" "$PROFILE"'
+  wait_count "test alert: modal -> " 2 20 >/dev/null
+  check "the vault is untouched and encrypted: the same bytes, one passphrase" '[ "$(tree_hash "$BUNDLE")" = "$BUNDLE_BEFORE" ] && vault_encrypted'
+  check "the activation waits for the next start of the app" 'share_state_has "waiting for a restart" && [ ! -e "$ACTIVATION" ]'
+  stop_app
+
+  # The next start: the pair is compatible, the policy is active, Zeus verifies the record.
+  DIALOGS=0 NOTICES=0
+  launch_app share-2 "${env_flags[@]}"
+  need "after the restart the app opens a chat" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1'
+  need "the shared files are active after the restart" 'wait_for "file sharing: start: active" 30 && share_state_has "active" && [ -f "$ACTIVATION" ]'
+  check "the record is private to the user" '[ "$(stat -f %Lp "$ACTIVATION")" = 600 ] && [ "$(stat -f %Lp "$SANDBOX/.zeus")" = 700 ]'
+  check "the signature of the record verifies (real Zeus when ZEUS_TEST_ZEUS_REPO is set)" 'zeus_verifies'
+  check "the key of the app is in no trace and no output" '! grep -Eq "[0-9a-f]{64}" "$TRACE" "$WORK/share-2/app.out"'
+  check "the session of a mode keeps running: the open Standard chat is still alive" 'share_state_has "active" && [ "$(stops)" -ge 1 ]'
+
+  # The review of the legacy files: refused while a tab is open.
+  act test-legacy-open
+  check "the review of legacy files does not start while a tab is open" 'wait_for "file sharing: notice: The review can not start" 20 && ! vault_mounted'
+  answer_notice
+  close_tab
+  mkdir -p "$VAULT/editor"
+  printf 'state of simple EU\n' >"$VAULT/editor/state.txt"
+  EU_FOLDER_BEFORE="$(tree_hash "$VAULT")"
+  act test-legacy-open
+  need "the review opens the old vault after Touch ID and lists opaque identifiers" 'wait_for "legacy review: listed 2 files in 1 projects" 90 && vault_mounted'
+  check "the folder of simple EU is set aside while the vault is open" '[ ! -e "$VAULT/editor/state.txt" ] && [ -f "$SANDBOX/.zeus/eu.set-aside-by-review/editor/state.txt" ]'
+  act "test-modal-answers:1"
+  act test-new-standard-chat
+  check "a new tab can not start while the vault is open" 'wait_for "session not started: The old EU vault is open for the review" 15'
+  sleep 2
+  act "test-legacy-review:acme vault:0a1b2c3d"
+  check "a clean file reads as clear" 'wait_for "legacy review: review acme vault:0a1b2c3d: clear" 60'
+  act "test-legacy-review:acme vault:4e5f6a7b"
+  check "a file that Zeus holds reads as held" 'wait_for "legacy review: review acme vault:4e5f6a7b: held" 60'
+  act "test-legacy-approve:acme vault:4e5f6a7b"
+  check "a held file can not be approved: no approval is signed and nothing is copied" \
+    'sleep 3 && ! grep -q "legacy review: approve acme vault:4e5f6a7b" "$TRACE" && legacy_state_has "4e5f6a7b" && [ ! -e "$SANDBOX/.zeus/legacy-approvals/acme--4e5f6a7b.json" ] && [ ! -d "$SANDBOX/Code/zeus/clients/acme/handoff/legacy-cleared/4e5f6a7b" ]'
+  act "test-legacy-approve:acme vault:0a1b2c3d"
+  check "an approved clear file is copied to the project with its receipt, the bytes are the same" \
+    'wait_for "legacy review: approve acme vault:0a1b2c3d: staged" 60 && cmp -s "$SANDBOX/Code/zeus/clients/acme/handoff/legacy-cleared/0a1b2c3d/notes.md" "$VAULT/vault/acme/notes.md" && [ -f "$SANDBOX/Code/zeus/clients/acme/handoff/legacy-cleared/0a1b2c3d/notes.md.receipt.json" ]'
+  check "the originals in the vault are the same bytes" '[ "$(tree_hash "$VAULT/vault")" = "$VAULT_TREE" ]'
+  act test-legacy-close
+  check "closing the review locks the vault and puts the folder of simple EU back" \
+    'wait_for "legacy review: closed, folder back" 60 && ! vault_mounted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
+  check "the vault bundle is still there and encrypted" '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted'
+
+  # Rollback: the old isolated EU comes back with the saved profile, byte for byte.
+  act "test-modal-answers:1,0,0"
+  open_dialog
+  check "going back asks first (Go Back, then confirm)" 'wait_count "test alert: modal -> " 4 30'
+  check "going back restores the saved profile and removes the activation record" \
+    'wait_for "file sharing: rollback: done" 30 && cmp -s "$PROFILE" "$WORK/profile-isolated.json" && [ ! -e "$ACTIVATION" ]'
+  stop_app
+
+  DIALOGS=0 NOTICES=0
+  launch_app share-3 "${env_flags[@]}"
+  need "after the rollback the app starts and isolated EU asks again" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && wait_for "file sharing: start: isolation on: asks the user" 30'
+  check "the old vault still opens: shared files do not touch it" '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted'
+  stop_app
+  echo
+}

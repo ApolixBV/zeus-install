@@ -89,10 +89,18 @@ final class AutomationCenter {
         if changed, !value { tick() }
     }
 
+    /// No run starts while the old EU vault is open for the review of its files (`LegacyReview`).
     private var sessionsBlocked: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return blocked
+        return blocked || LegacyReview.isOpen
+    }
+
+    /// A run is in progress.
+    var isRunning: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return current != nil
     }
 
     func tick() {

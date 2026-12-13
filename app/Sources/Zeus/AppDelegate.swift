@@ -46,12 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything else: a EU vault that stayed open after a crash locks now, while no session runs.
         EUVault.shared.lockAtStart()
+        FileSharing.shared.appStarted()
         ShellEnvironment.findGcloudPython()
         // The read block of Standard sessions on a Mac with an EU vault, from the EU folders of the installed Zeus Editor
         // (written again before each Standard start).
-        if StandardJail.isOn {
-            do { _ = try StandardJail.prepare() } catch { Trace.log("jail: profile not written: \(error.localizedDescription)") }
-        }
+        if StandardJail.isOn { do { _ = try StandardJail.prepare() } catch { Trace.log("jail: profile not written: \(error.localizedDescription)") } }
         Brand.registerFonts()
         NSApp.mainMenu = makeMainMenu()
         ShortcutSettings.shared.onChange = { [weak self] in self?.applyShortcuts() }
@@ -909,7 +908,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
 
     /// Shows a question as a sheet on a chat window without a sheet (the front one first), or alone without one.
-    private func ask(_ alert: NSAlert, on preferred: NSWindow? = nil, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+    func ask(_ alert: NSAlert, on preferred: NSWindow? = nil, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         let candidates = [preferred, keyChatWindow?.window] + chatWindows.reversed().map(\.window)
         guard let window = candidates.compactMap({ $0 }).first(where: { $0.isVisible && $0.attachedSheet == nil }) else {
             openAlert = alert
@@ -1316,7 +1315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             case "quit": NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
             case "test-power-off":
                 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willPowerOffNotification, object: NSWorkspace.shared)
-            default: break
+            default: ShareTestActions.handle(action, argument)
             }
         }
         #endif
@@ -1442,6 +1441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
         app.addItem(withTitle: "Zeus Setup…", action: #selector(showSetup(_:)), keyEquivalent: "")
+        FileSharingMenu.install(in: app)
         app.addItem(withTitle: "Show in Menu Bar", action: #selector(toggleMenuBar(_:)), keyEquivalent: "")
         app.addItem(withTitle: "Keep in Dock", action: #selector(keepInDock(_:)), keyEquivalent: "")
         app.addItem(.separator())

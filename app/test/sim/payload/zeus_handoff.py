@@ -257,12 +257,57 @@ def eu_access(project, value):
          "changed": not old or old["enabled"] != record["enabled"]})
 
 
+def version():
+    """`zeus.py version`: contract 7 with the file policy, or what the test switch `zeus-version` holds (an older Zeus)."""
+    path = state("zeus-version")
+    if path and path.is_file():
+        out(json.loads(path.read_text(encoding="utf-8")))
+    out({"format": 1, "contract": 7, "file_policy": {"attachments": 1, "attachment_keys": 16, "env": ["ZEUS_CHAT_LAUNCH", "ZEUS_CHAT_FILES"]},
+         "commit": "sim", "branch": "main", "commands": []})
+
+
+def legacy(root, project, args):
+    """`handoff legacy <project> [--review <id> | --stage <id>]` over the mounted vault: opaque identifiers only.
+
+    A file with SECRET in it is held; the others are clear. --stage needs the activation record and the approval of the
+    app (the real Zeus checks their signatures, which this fixture does not)."""
+    home = Path.home() / ".zeus"
+    vault = home / "eu" / "vault" / project
+    if not (home / "eu" / ".zeus-vault").is_file() or not (vault / "index.json").is_file():
+        error("The EU vault is not safely mounted.")
+    index = json.loads((vault / "index.json").read_text(encoding="utf-8"))
+    entries = {v["id"]: (name, v) for name, v in index.items() if "id" in v}
+    if not args:
+        out({"project": project, "held": sorted(entries), "unknown": len(index) - len(entries)})
+    ident = args[1] if len(args) == 2 else None
+    if args[0] not in ("--review", "--stage") or ident not in entries:
+        error("No such legacy file.")
+    name, entry = entries[ident]
+    data = (vault / entry["vault"]).read_bytes()
+    digest = sha(data)
+    verdict = {"status": "held", "reason": "restricted-content"} if b"SECRET" in data else {"status": "clear", "sha256": digest}
+    if args[0] == "--review":
+        out({"project": project, "id": ident, **verdict})
+    approval = home / "legacy-approvals" / f"{project}--{ident.removeprefix('vault:')}.json"
+    if not (home / "legacy-activation.json").is_file() or not approval.is_file():
+        out({"project": project, "id": ident, "status": "held", "reason": "not-activated-or-approved"})
+    if verdict["status"] != "clear" or json.loads(approval.read_text())["sha256"] != digest:
+        out({"project": project, "id": ident, "status": "held", "reason": "changed-since-approval"})
+    target = root / "clients" / project / "handoff" / "legacy-cleared" / ident.removeprefix("vault:")
+    target.mkdir(parents=True, exist_ok=True)
+    (target / Path(name).name).write_bytes(data)
+    write_json(target / (Path(name).name + ".receipt.json"), {"id": ident, "sha256": digest})
+    out({"project": project, "id": ident, "status": "staged", "path": str((target / Path(name).name).relative_to(root)), "sha256": digest})
+
+
 def main():
     args = sys.argv[1:]
     log(args)
     root = Path.cwd()
     if args[:1] == ["--workspace"]:
         root, args = Path(args[1]), args[2:]
+    if args[:1] == ["version"]:
+        version()
     if "--json" not in args:
         error("simulated zeus.py: only ... --json")
     args = [x for x in args if x != "--json"]
@@ -285,6 +330,8 @@ def main():
     if args[:1] != ["handoff"] or len(args) < 2:
         error("simulated zeus.py: only handoff and eu-access")
     command = args[1]
+    if command == "legacy" and len(args) >= 3:
+        legacy(root, args[2], args[3:])
     if command == "pending":
         projects = []
         for path in sorted((root / "clients").glob("*/project.json")):
