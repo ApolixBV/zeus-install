@@ -103,9 +103,9 @@ final class ZeusSession: TerminalSource {
                 "The Zeus workspace is not in ~/Code/zeus. Run the Zeus setup."])
         }
         if LegacyReview.archiveMounted {
-            throw NSError(domain: "Zeus", code: 6, userInfo: [NSLocalizedDescriptionKey: LegacyReview.shared.vaultLeftOpen
-                ? "The old EU vault could not be locked after the copy of its files. Quit Zeus to lock it, then start Zeus again."
-                : "The old EU vault is open for a review of its files from Zeus."])
+            throw NSError(domain: "Zeus", code: 6, userInfo: [NSLocalizedDescriptionKey: LegacyReview.shared.copyRuns
+                ? "The old EU vault is open for a review of its files from Zeus."
+                : "The old EU vault is still open and no copy runs. Quit Zeus to lock it, then start Zeus again."])
         }
         if isolated, !EUVault.isOpen {
             throw NSError(domain: "Zeus", code: 5, userInfo: [NSLocalizedDescriptionKey:

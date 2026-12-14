@@ -73,6 +73,8 @@ final class LegacyReview {
     private var waitingChats: [() -> Void] = []
     /// True after a copy whose vault could not be locked: nothing waits for it any more, and a chat gets the words to quit Zeus.
     private(set) var vaultLeftOpen = false
+    /// A copy is running and will end: its vault is open only until then.
+    var copyRuns: Bool { phase != .closed && !vaultLeftOpen }
 
     enum Outcome { case refused, failed, copied }
 
