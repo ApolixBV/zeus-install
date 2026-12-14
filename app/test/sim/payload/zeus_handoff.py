@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -287,6 +288,10 @@ def legacy(root, project, args):
     digest = sha(data)
     verdict = {"status": "held", "reason": "restricted-content"} if b"SECRET" in data else {"status": "clear", "sha256": digest}
     if args[0] == "--review":
+        # `legacy-delay` in the state folder: seconds the check takes, so a test can act while the vault is open.
+        delay = Path(os.environ.get("ZEUS_SIM_STATE", "")) / "legacy-delay"
+        if delay.is_file():
+            time.sleep(float(delay.read_text()))
         out({"project": project, "id": ident, **verdict})
     approval = home / "legacy-approvals" / f"{project}--{ident.removeprefix('vault:')}.json"
     if not (home / "legacy-activation.json").is_file() or not approval.is_file():

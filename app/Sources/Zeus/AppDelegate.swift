@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             UpdateCenter.shared.record(list, source: "launch")
         }) { [weak self] relaunching in
             guard let self, !relaunching else { return }
-            self.startZeus(launchChecked: true, launchOutcome: launchOutcome)
+            FileSharing.shared.afterStartStep { self.startZeus(launchChecked: true, launchOutcome: launchOutcome) }
         }
     }
 

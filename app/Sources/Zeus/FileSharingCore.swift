@@ -129,6 +129,10 @@ struct TransitionState: Codable, Equatable {
     var seenPolicy: String?
     /// The consented switch of isolated EU off, which a rollback undoes.
     var retirement: Retirement?
+    /// The person went back to isolated EU: the app does not turn isolation off again by itself.
+    var keepIsolation: Bool?
+    /// The copy of the old vault's cleared files was tried at a start.
+    var legacyCopyTried: Bool?
 
     struct Retirement: Codable, Equatable {
         /// The profile file that the app changed, its text before, and its text after.

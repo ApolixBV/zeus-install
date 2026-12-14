@@ -42,6 +42,26 @@ final class FileSharing {
 
     // MARK: At the app start
 
+    /// The first tab waits for the start step (the check, the switch of isolation, the copy of the old vault's cleared files), so
+    /// no tab is open while they run. A step that does not end opens the tab after 30 seconds.
+    private(set) var startStepDone = false
+    private var waitingForStartStep: [() -> Void] = []
+
+    func afterStartStep(_ body: @escaping () -> Void) {
+        if startStepDone { body(); return }
+        waitingForStartStep.append(body)
+        if waitingForStartStep.count == 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.startStepEnded() }
+        }
+    }
+
+    func startStepEnded() {
+        startStepDone = true
+        let waiting = waitingForStartStep
+        waitingForStartStep = []
+        waiting.forEach { $0() }
+    }
+
     /// At the start, right after the vault is locked and before any session: puts back a folder that a review set aside, then checks
     /// the versions and takes the step that they allow.
     func appStarted() {
@@ -62,6 +82,7 @@ final class FileSharing {
         case let .off(reason): result = .off(reason)
         case .needsIsolationChoice:
             // Isolation is on again (the person followed a refused Go Back, or restored it): nothing is left to undo.
+            if state.retirement != nil { state.keepIsolation = true }
             state.retirement = nil
             result = .needsIsolationChoice
         case .waitingForRestart: result = .waitingForRestart
@@ -78,12 +99,21 @@ final class FileSharing {
         if result != .active {
             do { try records.removeActivation() } catch { result = .off("The app could not remove the old sharing record: \(error.localizedDescription)") }
         }
+        let keepIsolation = state.keepIsolation == true
         saveState(state)
         Trace.log("file sharing: \(why): \(Self.trace(result))")
         DispatchQueue.main.async {
             self.status = result
             self.versions = active
             NotificationCenter.default.post(name: Self.changed, object: nil)
+            if why == "start" {
+                // The choice is made once, without a question: isolation goes off at a start before the first tab, unless the person went back.
+                if result == .needsIsolationChoice, !keepIsolation {
+                    self.retireIsolation { _ in self.startStepEnded() }
+                } else if result != .active || !LegacyReview.shared.copyAtStart(finished: { self.startStepEnded() }) {
+                    self.startStepEnded()
+                }
+            }
             done?()
         }
     }
@@ -181,6 +211,7 @@ final class FileSharing {
         guard saveState(state) else { return "The app could not save how to undo the change, so it changed nothing." }
         if let failure = Self.replace(file, with: written) {
             state.retirement = nil
+            state.keepIsolation = true
             state.seenRun = nil
             saveState(state)
             return failure
@@ -226,6 +257,7 @@ final class FileSharing {
         }
         guard EUProfile.isolated else { return "Isolation is still off in the EU profile that Zeus Editor reads. Set \"isolation\" to true in it by hand." }
         state.retirement = nil
+        state.keepIsolation = true
         state.seenRun = nil
         state.seenContract = nil
         state.seenPolicy = nil
@@ -250,6 +282,17 @@ final class FileSharing {
     }
 
     var canRollback: Bool { loadState().retirement != nil }
+
+    var legacyCopyTried: Bool { loadState().legacyCopyTried == true }
+
+    /// Serialized with `evaluate`, which writes the whole state.
+    func markLegacyCopyTried() {
+        queue.async {
+            var state = self.loadState()
+            state.legacyCopyTried = true
+            self.saveState(state)
+        }
+    }
 
     // MARK: State
 

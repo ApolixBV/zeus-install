@@ -5,8 +5,6 @@ import Foundation
 /// in the style of the other mode questions. Each change of the policy asks first and says what it keeps and what it gives up.
 final class FileSharingMenu: NSObject {
     static let shared = FileSharingMenu()
-    private var window: LegacyReviewWindowController?
-
     private var delegate: AppDelegate? { NSApp.delegate as? AppDelegate }
 
     static func install(in menu: NSMenu) {
@@ -47,9 +45,10 @@ final class FileSharingMenu: NSObject {
             alert.informativeText = "EU and Standard tabs of a project read the same cleared files that were saved to it. EU chats still run on Google Vertex AI in the EU, "
                 + "and an EU chat never continues in Standard."
             if EUVault.shared.exists {
-                alert.informativeText += "\n\nThe old EU vault is still encrypted on this Mac. You can review its files one by one and copy the ones that Zeus clears."
-                alert.addButton(withTitle: "Review Legacy Files…")
-                actions.append { [weak self] in self?.openReview() }
+                alert.informativeText += "\n\nThe old EU vault is still encrypted on this Mac. Zeus copies the files that it clears into the shared project files "
+                    + "once after the switch. You can copy again here; a file that Zeus holds is never copied."
+                alert.addButton(withTitle: "Copy Cleared Legacy Files…")
+                actions.append { [weak self] in self?.startCopy() }
             }
         }
         // A way back is offered while the app's undo record exists, except at the consent question (an older Editor can read as off, a restart can be due).
@@ -104,21 +103,16 @@ final class FileSharingMenu: NSObject {
         Self.afterSheet { [weak self] in self?.delegate?.ask(alert) { _ in } }
     }
 
-    /// Opens the review window and starts the review: Touch ID opens the old vault.
-    func openReview() {
+    /// Copies the cleared files of the old vault: Touch ID opens it, and a notice says the result when the vault is locked again.
+    func startCopy() {
         if let refusal = LegacyReview.refusal() {
-            report(refusal, done: "", text: "", failed: "The review can not start")
+            report(refusal, done: "", text: "", failed: "The copy can not start")
             return
         }
-        let controller = LegacyReviewWindowController(model: LegacyReview.shared)
-        controller.onClosed = { [weak self] in self?.window = nil }
-        window = controller
-        Front.show(controller.window)
-        Front.activate()
-        LegacyReview.shared.begin()
+        LegacyReview.shared.begin { [weak self] words in
+            self?.report(nil, done: "Legacy files copied", text: words, failed: "")
+        }
     }
-
-    func closeReview() { window?.window?.close() }
 }
 
 #if DEBUG
@@ -160,10 +154,7 @@ enum ShareTestActions {
         case "test-modal-answers":
             modalAnswers = argument.split(separator: ",").compactMap { Int($0) }
             pumpModalAnswers()
-        case "test-legacy-open": FileSharingMenu.shared.openReview()
-        case "test-legacy-close": FileSharingMenu.shared.closeReview()
-        case "test-legacy-review": if parts.count == 2 { LegacyReview.shared.review(parts[0], parts[1]) }
-        case "test-legacy-approve": if parts.count == 2 { LegacyReview.shared.approve(parts[0], parts[1]) }
+        case "test-legacy-copy": FileSharingMenu.shared.startCopy()
         case "test-legacy-state":
             let model = LegacyReview.shared
             Trace.log("legacy review state: phase=\(model.phase) open=\(LegacyReview.isOpen) message=\(model.message ?? "-") files=\(model.files.map { "\($0.key)=\(LegacyReview.trace($0.state))" })")
