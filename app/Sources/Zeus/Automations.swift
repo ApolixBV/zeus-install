@@ -93,12 +93,26 @@ final class AutomationCenter {
     var isRunning: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return current != nil || starting
+        return current != nil
     }
 
-    /// A tick has passed its halt test and its runs have not all started or been put back. It counts as a run in progress, so a legacy
-    /// review that opens meanwhile is refused: `current` is only set after the network wait and the run folder.
-    private var starting = false
+    /// The tick lock for a legacy review, or nil when a tick holds it (in this app or in the LaunchAgent process). Every tick holds it for
+    /// its whole run, so while the review holds it no run starts or is in progress. `releaseTickLock` ends it.
+    static func holdTickLock() -> Int32? {
+        let descriptor = open(Folder.lock, O_RDWR | O_CREAT, 0o600)
+        guard descriptor >= 0 else { return nil }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
+    }
+
+    static func releaseTickLock(_ descriptor: Int32) {
+        guard descriptor >= 0 else { return }
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
+    }
 
     func tick() {
         stateLock.lock()
@@ -215,11 +229,8 @@ final class AutomationCenter {
 
         var latest = parsed
         for (index, entry) in runs.enumerated() {
-            // starting is set before the review flag is read; the review sets its flag before it reads starting, so one side sees the other.
             stateLock.lock()
-            starting = true
             let halt = stopping || blocked || LegacyReview.archiveMounted
-            if halt { starting = false }
             stateLock.unlock()
             var wait: String? = halt ? "app busy" : waitForNetwork() ? nil : "no network"
             if wait == nil {
@@ -243,9 +254,6 @@ final class AutomationCenter {
             run(item, manual: entry.manual, state: &state)
             saveState(state)
         }
-        stateLock.lock()
-        starting = false
-        stateLock.unlock()
         // A file that can not be read keeps the runs and the LaunchAgent as they are.
         if !latest.unreadable {
             prune(latest)

@@ -52,7 +52,7 @@ final class FileSharingMenu: NSObject {
                 actions.append { [weak self] in self?.openReview() }
             }
         }
-        // A way back is offered in every state while the app's undo record exists (an older Editor can read as off, a restart can be due).
+        // A way back is offered while the app's undo record exists, except at the consent question (an older Editor can read as off, a restart can be due).
         if sharing.canRollback, sharing.status != .needsIsolationChoice {
             alert.addButton(withTitle: "Go Back to Isolated EU…")
             actions.append { [weak self] in self?.confirmRollback() }

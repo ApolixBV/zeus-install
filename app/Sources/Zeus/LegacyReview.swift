@@ -29,9 +29,16 @@ final class LegacyReview: ObservableObject {
     /// session would have no read block, and a simple EU session would write its state into the archive.
     static var archiveMounted: Bool { isOpen || (!EUProfile.isolated && EUVault.isOpen) }
 
+    /// Held from the start of a review until the vault is locked and the folder is back.
+    private static var tickLock: Int32 = -1
+
     private static func setOpen(_ value: Bool) {
         lock.lock()
         open = value
+        if !value {
+            AutomationCenter.releaseTickLock(tickLock)
+            tickLock = -1
+        }
         lock.unlock()
     }
 
@@ -79,14 +86,14 @@ final class LegacyReview: ObservableObject {
     func begin() {
         guard phase == .closed else { return }
         if let refusal = Self.refusal() { message = refusal; Trace.log("legacy review: refused: \(refusal)"); return }
-        Self.setOpen(true)
-        // A run that began between the check above and the flag sees the flag and waits; one that is already starting is seen here.
-        if AutomationCenter.shared.isRunning {
-            Self.setOpen(false)
-            message = "Close every Zeus tab first: the old vault opens for the review, and no chat may run while it is open."
-            Trace.log("legacy review: refused: an automation run is starting")
+        // The tick lock excludes every automation run, also one of the LaunchAgent in another process, until the review has ended.
+        guard let tickLock = AutomationCenter.holdTickLock() else {
+            message = "An automation run is in progress. Try again when it has finished: no run may start while the old vault is open."
+            Trace.log("legacy review: refused: an automation tick holds the lock")
             return
         }
+        Self.tickLock = tickLock
+        Self.setOpen(true)
         phase = .opening
         message = nil
         files = []

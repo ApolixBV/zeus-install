@@ -189,6 +189,13 @@ share_scenario() {
   mkdir -p "$VAULT/editor"
   printf 'state of simple EU\n' >"$VAULT/editor/state.txt"
   EU_FOLDER_BEFORE="$(tree_hash "$VAULT")"
+  # An automation tick (here: another process holding the tick lock, as the LaunchAgent does) keeps the review from starting.
+  python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); time.sleep(8)' "$SANDBOX/Library/Application Support/Zeus/automations.lock" &
+  LOCK_PID=$!
+  sleep 1
+  act test-legacy-open
+  check "the review does not start while an automation tick of another process runs" 'wait_for "legacy review: refused: an automation tick holds the lock" 20 && ! vault_mounted && [ -f "$VAULT/editor/state.txt" ]'
+  wait "$LOCK_PID"
   act test-legacy-open
   need "the review opens the old vault after Touch ID and lists opaque identifiers" 'wait_for "legacy review: listed 2 files in 1 projects" 90 && vault_mounted'
   check "a vault project without a workspace folder is reported, by count only" 'legacy_state_has "1 project in the old vault has no folder in this workspace" && ! grep "legacy review state" "$TRACE" | tail -1 | grep -q "gone"'

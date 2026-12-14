@@ -204,7 +204,6 @@ final class FileSharing {
     private func rollbackNow() -> String? {
         var state = loadState()
         guard let retirement = state.retirement else { return "Isolated EU was not turned off by the app." }
-        // Zeus Editor reads the newest installed version's profile: after an update the saved file is not the one that counts.
         if EUProfile.isolated {
             do { try records.removeActivation() } catch { return error.localizedDescription }
             state.retirement = nil
@@ -214,6 +213,7 @@ final class FileSharing {
             saveState(state)
             return nil
         }
+        // Zeus Editor reads the newest installed version's profile: after an update the saved file is not the one that counts.
         guard EUProfile.load().file == retirement.profile else {
             return "Zeus Editor now reads another EU profile than the one the app changed. Set \"isolation\" to true in the profile of the newest Zeus Editor by hand."
         }
