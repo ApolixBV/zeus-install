@@ -228,9 +228,11 @@ share_scenario() {
   act test-legacy-copy
   need "the copy opens the old vault after Touch ID" 'wait_count "legacy review: listed 2 files in 1 projects" 2 90 && vault_mounted'
   check "the folder of simple EU is set aside while the vault is open" '[ ! -e "$VAULT/editor/state.txt" ] && [ -f "$SANDBOX/.zeus/eu.set-aside-by-review/editor/state.txt" ]'
-  act test-new-standard-chat
-  check "a new tab can not start while the vault is open" 'wait_for "session not started: The old EU vault is open (while its cleared" 15'
   check "no original in the vault is changed or deleted by the copy" '[ "$(tree_hash "$VAULT/vault")" = "$VAULT_TREE" ]'
+  sessions_before="$(grep -c " started (standard)" "$TRACE" || true)"
+  act test-new-standard-chat
+  check "a tab opened while the vault is open waits with one line and starts by itself after the copy, with no error" \
+    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && [ "$(grep -c " started (standard)" "$TRACE" || true)" = "$sessions_before" ] && wait_count " started (standard)" $((sessions_before + 1)) 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n " started (standard)" "$TRACE" | tail -1 | cut -d: -f1)" ]'
   check "the copy ends: the vault locks and the folder of simple EU is back" \
     'wait_count "legacy review: closed, folder back" 2 90 && ! vault_mounted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
   rm -f "$STATE/legacy-delay"
@@ -239,7 +241,9 @@ share_scenario() {
   check "the vault bundle is still there and encrypted" '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted'
 
   # Rollback: the old isolated EU comes back with the saved profile, byte for byte.
+  # The chat that waited for the copy is still open and a change is refused while a tab runs: close it first.
   # Zeus Editor was updated since the app turned isolation off: the newest Editor reads another profile, so going back says so.
+  close_tab
   EDITORS="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor"
   cp -R "$EDITORS/sim" "$EDITORS/9.9.9"
   act "test-modal-answers:1,0,0"
