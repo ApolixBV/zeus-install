@@ -66,11 +66,13 @@ final class LegacyReview {
     private(set) var files: [File] = []
     private(set) var message: String?
     private let queue = DispatchQueue(label: "zeus.legacy-review")
-    /// Called on the main queue with the words of the result once the vault is locked again.
+    /// Called on the main queue with the outcome and its words: once the vault is locked again, or at once when the copy can not start.
     private var finished: ((Outcome, String) -> Void)?
     private var outcome = Outcome.failed
     /// Chats that were asked for while the copy ran: they start when the vault is locked again.
     private var waitingChats: [() -> Void] = []
+    /// True after a copy whose vault could not be locked: nothing waits for it any more, and a chat gets the words to quit Zeus.
+    private(set) var vaultLeftOpen = false
 
     enum Outcome { case refused, failed, copied }
 
@@ -123,7 +125,7 @@ final class LegacyReview {
         }
     }
 
-    /// Once after the switch, at a start before the first tab opens: copies the cleared files of the old vault without a question (a
+    /// Once after the switch, at a start (a tab asked for meanwhile waits, `deferChat`): copies the cleared files of the old vault without a question (a
     /// Touch ID prompt opens the vault). A start that finds a tab or a run waits for the next start; a copy that began counts as tried,
     /// and Shared Files can copy again. Main queue.
     func copyAtStart() {
@@ -137,7 +139,7 @@ final class LegacyReview {
     /// A chat that is asked for while the copy runs waits for the end of the copy, with a one-line note on screen, and starts by itself.
     /// False when no copy runs: the caller starts the chat now. Main queue.
     func deferChat(_ start: @escaping () -> Void) -> Bool {
-        guard phase != .closed else { return false }
+        guard phase != .closed, !vaultLeftOpen else { return false }
         waitingChats.append(start)
         CopyWaitNote.show()
         Trace.log("legacy review: a chat waits for the copy")
@@ -160,6 +162,7 @@ final class LegacyReview {
                 self.message = [note, "The EU vault could not be locked (\(failure.localizedDescription)). Quit Zeus to lock it; no chat starts until then."]
                     .compactMap { $0 }.joined(separator: "\n")
                 Trace.log("legacy review: vault stays open")
+                self.vaultLeftOpen = true
                 let done = self.finished
                 self.finished = nil
                 done?(.failed, self.message ?? "")

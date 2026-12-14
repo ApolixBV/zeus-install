@@ -126,8 +126,9 @@ enum CopyWaitNote {
     static func show() {
         guard panel == nil else { return }
         let label = NSTextField(labelWithString: "The old EU vault is open for a review of its files from Zeus. Your chat opens when it is done.")
-        label.frame = NSRect(x: 24, y: 20, width: 520, height: 20)
-        let note = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 568, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        label.sizeToFit()
+        label.frame.origin = NSPoint(x: 24, y: 20)
+        let note = NSPanel(contentRect: NSRect(x: 0, y: 0, width: label.frame.width + 48, height: 60), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         note.title = "Zeus"
         note.isReleasedWhenClosed = false
         note.contentView?.addSubview(label)

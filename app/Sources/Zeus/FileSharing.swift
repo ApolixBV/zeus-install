@@ -44,8 +44,8 @@ final class FileSharing {
 
     // MARK: At the app start
 
-    /// The first tab waits for the start step (the check, the switch of isolation, the copy of the old vault's cleared files), so
-    /// no tab is open while they run. A step that does not end opens the tab after 30 seconds.
+    /// The first tab waits for the start step (the check and the switch of isolation) and no longer; the copy of the old vault's cleared
+    /// files runs on, and a tab asked for meanwhile waits for it in `LegacyReview.deferChat`. A step that does not end opens the tab after 30 seconds.
     private(set) var startStepDone = false
     private var waitingForStartStep: [() -> Void] = []
 

@@ -93,7 +93,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             guard self.lifecycle.quit.isUserQuit else { return }
             self.approveQuit()
         }
-
         Trace.log("launched: version=\(Updater.currentVersion) setupNeeded=\(setupNeeded) mode=\(ZeusMode.lastUsed.rawValue)")
         #if DEBUG
         // Test only: the app opens the tabs that "test-keep-tabs-and-quit" kept, as the new copy of an update does.
@@ -620,6 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// and its EU record fills the places of the EU tabs. When the vault stays locked, only the Standard tabs open, and the
     /// user sees why; a record without a Standard tab then opens a new Standard tab.
     private func reopen(_ restore: TabRestore) {
+        if LegacyReview.shared.deferChat({ [weak self] in self?.reopen(restore) }) { return }
         guard restore.hasEU else { reopenTabs(restore); return }
         let euReady = { [weak self] in
             guard let self else { return }
