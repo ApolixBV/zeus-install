@@ -76,6 +76,7 @@ final class FileSharing {
 
     private func evaluate(_ why: String, done: (() -> Void)? = nil) {
         var state = loadState()
+        let before = state
         let compatibility = Self.compatibility()
         let step = Transition.step(&state, compatibility: compatibility, isolation: EUProfile.isolated, run: ShellEnvironment.runID)
         var result: Status
@@ -102,7 +103,8 @@ final class FileSharing {
             do { try records.removeActivation() } catch { result = .off("The app could not remove the old sharing record: \(error.localizedDescription)") }
         }
         let keepIsolation = state.keepIsolation == true
-        saveState(state)
+        // A Mac that never meets a compatible pair keeps no file here: an update must leave the user data as it was.
+        if state != before { saveState(state) }
         Trace.log("file sharing: \(why): \(Self.trace(result))")
         DispatchQueue.main.async {
             self.status = result
