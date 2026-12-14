@@ -8,4 +8,4 @@ app/test/integrations/e2e.py 1008
 app/test/integrations/unit/main.swift 1228
 app/test/sim/run.sh 1407
 app/test/update/run.sh 1028
-install.sh 2267
+install.sh 2266

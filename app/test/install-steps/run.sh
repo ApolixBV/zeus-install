@@ -137,6 +137,21 @@ check "clone_workspace updates a clone with the new origin" \
 check "clone_workspace refuses a folder whose origin is another repo" \
   'sourced -- "update_workspace() { echo UPDATED; }; clone_workspace \"$WORK/other-clone\" zeus" | grep -q "is not the zeus repo" && ! sourced -- "update_workspace() { echo UPDATED; }; clone_workspace \"$WORK/other-clone\" zeus" | grep -q UPDATED'
 
+echo "Re-runs with a marketplace known under its old source"
+mkdir -p "$WORK/bin"
+cat >"$WORK/bin/claude" <<'EOF'
+#!/bin/bash
+# A stand-in for Claude Code: the marketplace zeus-editor is listed with its old source, and a different source is refused.
+echo "$*" >>"$HOME/claude-calls"
+case "$*" in
+  "plugin marketplace list"*) printf 'Configured marketplaces:\n\n  ❯ zeus-editor\n    Source: GitHub (theo-henry/zeus-editor)\n' ;;
+  "plugin marketplace add"*) echo "its source doesn't match" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$WORK/bin/claude"
+check "a re-run keeps a marketplace known under its old source, and still updates it" \
+  'rm -f "$WORK/home/claude-calls"; mkdir -p "$WORK/home/Library/Logs/zeus-install"; sourced -- "install_editor_plugin" >/dev/null; ! grep -q "marketplace add" "$WORK/home/claude-calls" && grep -q "plugin marketplace update zeus-editor" "$WORK/home/claude-calls"'
+
 echo
 if [ "$FAILURES" -eq 0 ]; then
   echo "All checks passed."

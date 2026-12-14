@@ -353,6 +353,7 @@ To release after a failed test, fix the test, or start CI by hand: in Actions, o
 
 The job needs the Actions secret `ZEUS_RELEASE_TOKEN` in this repo: a fine-grained personal access token with access to only the repo `ApolixBV/zeus` and the permission Contents: read and write.
 The token cannot do anything else.
+The repo belongs to the ApolixBV organization, so choose ApolixBV as the token's resource owner; if the organization requires approval for tokens, an ApolixBV owner must approve the token before it works.
 To make the token, open GitHub > Settings > Developer settings > Fine-grained tokens, and set a date for it to expire.
 Make a new token before that date, and replace the secret.
 Without the secret the job fails with an error that names `ZEUS_RELEASE_TOKEN`, so CI on `main` is red until you add it.
