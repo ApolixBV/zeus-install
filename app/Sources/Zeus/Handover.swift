@@ -170,13 +170,13 @@ struct HandoffCLI {
         var errorDescription: String? { message }
     }
 
-    /// Off the main queue. `arguments` follow `zeus.py --workspace <workspace>`, such as `["handoff", "pending"]`.
-    func run(_ arguments: [String]) throws -> (code: Int32, json: [String: Any]) {
+    /// Off the main queue. `arguments` follow `zeus.py --workspace <workspace>`, such as `["handoff", "pending"]`; `--json` follows unless `appendJSON` is false.
+    func run(_ arguments: [String], appendJSON: Bool = true) throws -> (code: Int32, json: [String: Any]) {
         let name = arguments.prefix(2).joined(separator: " ")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         let script = (workspace as NSString).appendingPathComponent("scripts/zeus.py")
-        process.arguments = ["python3", "-E", "-s", script, "--workspace", workspace] + arguments + ["--json"]
+        process.arguments = ["python3", "-E", "-s", script, "--workspace", workspace] + arguments + (appendJSON ? ["--json"] : [])
         process.currentDirectoryURL = URL(fileURLWithPath: workspace)
         var env = ShellEnvironment.make()
         // The app's calls have no Claude session; the profile decides.

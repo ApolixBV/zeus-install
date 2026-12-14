@@ -11,7 +11,7 @@ set -uo pipefail
 TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$(cd "$TEST_DIR/../.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/zeus-automations.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+trap 'hdiutil detach -quiet -force "$WORK/home/.zeus/eu" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 failures=0
 pass() { echo "  PASS $1"; }
 fail() { echo "  FAIL $1"; failures=$((failures + 1)); }
@@ -261,6 +261,21 @@ rm -rf "$HOME_DIR/.zeus-privacy"
 echo ok >"$WORK/fake-mode"
 tick 2026-12-28T07:31:00+01:00
 check "an unprotected Standard project keeps the summary in the banner" 'grep -q "automation banner Morning job health | Summary of $(newest)$" "$TRACE"'
+
+# The old EU vault is mounted at ~/.zeus/eu on a Mac without isolation (a review of its files, or one left by a crash): no run starts
+# in the LaunchAgent's tick, because a Standard run would have no read block and a simple EU run would write into the archive.
+write_rules true 3
+echo ok >"$WORK/fake-mode"
+mkdir -p "$HOME_DIR/.zeus/eu"
+hdiutil create -quiet -size 8m -fs APFS -volname vault "$WORK/old-vault.dmg" &&
+  hdiutil attach -quiet -nobrowse -mountpoint "$HOME_DIR/.zeus/eu" "$WORK/old-vault.dmg" >/dev/null &&
+  echo '{"kind":"zeus-eu-vault"}' >"$HOME_DIR/.zeus/eu/.zeus-vault"
+before="$(calls)"
+tick 2027-01-04T07:31:00+01:00
+check "a due rule waits while the old vault is mounted without isolation" '[ "$(calls)" = "$before" ] && grep -q "automations: 1 runs wait for the next tick (app busy)" "$TRACE"'
+hdiutil detach -quiet -force "$HOME_DIR/.zeus/eu" >/dev/null 2>&1
+tick 2027-01-04T07:32:00+01:00
+check "the same rule runs at the next tick after the vault is locked" '[ "$(calls)" = "$((before + 1))" ]'
 
 # The LaunchAgent's own tick ends at its bootout (launchd stops it): the plist is already gone then.
 write_rules false 3

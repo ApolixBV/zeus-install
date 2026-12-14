@@ -472,24 +472,34 @@ protocol VaultKeyStore {
 final class KeychainVaultKeyStore: VaultKeyStore {
     /// A keychain file, or nil for the default keychain (the login keychain).
     private let keychain: SecKeychain?
+    /// The item: the vault key by default; the signing key of the shared file records (`FileSharing`) has its own.
+    private let service: String
+    private let account: String
+    private var label: String { service == EUVault.keychainService ? "Zeus EU vault" : "Zeus shared files" }
 
-    init(keychain: SecKeychain? = nil) { self.keychain = keychain }
+    init(keychain: SecKeychain? = nil, service: String = EUVault.keychainService, account: String = EUVault.keychainAccount) {
+        self.keychain = keychain
+        self.service = service
+        self.account = account
+    }
 
     /// The login keychain. Debug builds: `ZEUS_APP_TEST_KEYCHAIN` names a keychain file of a test instead.
-    static func standard() -> KeychainVaultKeyStore {
+    static func standard(service: String = EUVault.keychainService, account: String = EUVault.keychainAccount) -> KeychainVaultKeyStore {
         #if DEBUG
         if let path = DebugEnvironment.value("ZEUS_APP_TEST_KEYCHAIN"), !path.isEmpty {
             var keychain: SecKeychain?
-            if SecKeychainOpen(path, &keychain) == errSecSuccess, let keychain { return KeychainVaultKeyStore(keychain: keychain) }
+            if SecKeychainOpen(path, &keychain) == errSecSuccess, let keychain {
+                return KeychainVaultKeyStore(keychain: keychain, service: service, account: account)
+            }
         }
         #endif
-        return KeychainVaultKeyStore()
+        return KeychainVaultKeyStore(service: service, account: account)
     }
 
     private var query: [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: EUVault.keychainService,
-                                    kSecAttrAccount as String: EUVault.keychainAccount]
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account]
         if let keychain { query[kSecMatchSearchList as String] = [keychain] as CFArray }
         return query
     }
@@ -510,7 +520,7 @@ final class KeychainVaultKeyStore: VaultKeyStore {
         case errSecUserCanceled: throw EUVault.Failure.cancelled
         case errSecAuthFailed, errSecInteractionNotAllowed:
             throw EUVault.Failure.notAuthenticated("the keychain did not give the key (\(status)).")
-        default: throw EUVault.Failure.failed("The keychain did not give the key of the EU vault (\(status)).")
+        default: throw EUVault.Failure.failed("The keychain did not give the key of the \(label) (\(status)).")
         }
     }
 
@@ -520,19 +530,19 @@ final class KeychainVaultKeyStore: VaultKeyStore {
         var me: SecTrustedApplication?
         var access: SecAccess?
         guard SecTrustedApplicationCreateFromPath(nil, &me) == errSecSuccess, let me,
-              SecAccessCreate("Zeus EU vault" as CFString, [me] as CFArray, &access) == errSecSuccess, let access
-        else { throw EUVault.Failure.failed("The app could not make the keychain access list of the EU vault key.") }
+              SecAccessCreate(label as CFString, [me] as CFArray, &access) == errSecSuccess, let access
+        else { throw EUVault.Failure.failed("The app could not make the keychain access list of the \(label) key.") }
         var data = Data(key)
         defer { data.resetBytes(in: 0 ..< data.count) }
         var item: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                   kSecAttrService as String: EUVault.keychainService,
-                                   kSecAttrAccount as String: EUVault.keychainAccount,
-                                   kSecAttrLabel as String: "Zeus EU vault",
-                                   kSecAttrDescription as String: "Key of the Zeus EU vault",
+                                   kSecAttrService as String: service,
+                                   kSecAttrAccount as String: account,
+                                   kSecAttrLabel as String: label,
+                                   kSecAttrDescription as String: "Key of the \(label)",
                                    kSecAttrAccess as String: access,
                                    kSecValueData as String: data]
         if let keychain { item[kSecUseKeychain as String] = keychain }
         let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw EUVault.Failure.failed("The keychain did not keep the key of the EU vault (\(status)).") }
+        guard status == errSecSuccess else { throw EUVault.Failure.failed("The keychain did not keep the key of the \(label) (\(status)).") }
     }
 }

@@ -46,12 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything else: a EU vault that stayed open after a crash locks now, while no session runs.
         EUVault.shared.lockAtStart()
+        FileSharing.shared.appStarted()
         ShellEnvironment.findGcloudPython()
         // The read block of Standard sessions on a Mac with an EU vault, from the EU folders of the installed Zeus Editor
         // (written again before each Standard start).
-        if StandardJail.isOn {
-            do { _ = try StandardJail.prepare() } catch { Trace.log("jail: profile not written: \(error.localizedDescription)") }
-        }
+        if StandardJail.isOn { do { _ = try StandardJail.prepare() } catch { Trace.log("jail: profile not written: \(error.localizedDescription)") } }
         Brand.registerFonts()
         NSApp.mainMenu = makeMainMenu()
         ShortcutSettings.shared.onChange = { [weak self] in self?.applyShortcuts() }
@@ -94,7 +93,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             guard self.lifecycle.quit.isUserQuit else { return }
             self.approveQuit()
         }
-
         Trace.log("launched: version=\(Updater.currentVersion) setupNeeded=\(setupNeeded) mode=\(ZeusMode.lastUsed.rawValue)")
         #if DEBUG
         // Test only: the app opens the tabs that "test-keep-tabs-and-quit" kept, as the new copy of an update does.
@@ -132,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             UpdateCenter.shared.record(list, source: "launch")
         }) { [weak self] relaunching in
             guard let self, !relaunching else { return }
-            self.startZeus(launchChecked: true, launchOutcome: launchOutcome)
+            FileSharing.shared.afterStartStep { self.startZeus(launchChecked: true, launchOutcome: launchOutcome) }
         }
     }
 
@@ -379,7 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// A new tab of this mode. An EU tab starts only while the EU vault is open: Touch ID opens it first. `opened` gets
     /// the new tab; with it, an EU tab that can not start opens no Standard tab in its place.
     func newChat(mode: ZeusMode, opened: ((ChatTab) -> Void)? = nil) {
-        guard !lifecycle.app.blocksSessions, !openingEU else { return }
+        guard !lifecycle.app.blocksSessions, !openingEU, !LegacyReview.shared.deferChat({ [weak self] in self?.newChat(mode: mode, opened: opened) }) else { return }
         if mode == .eu {
             let standardFallback = opened == nil && chatTabs.isEmpty
             let missing = EUSetup.missing()
@@ -621,6 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// and its EU record fills the places of the EU tabs. When the vault stays locked, only the Standard tabs open, and the
     /// user sees why; a record without a Standard tab then opens a new Standard tab.
     private func reopen(_ restore: TabRestore) {
+        if LegacyReview.shared.deferChat({ [weak self] in self?.reopen(restore) }) { return }
         guard restore.hasEU else { reopenTabs(restore); return }
         let euReady = { [weak self] in
             guard let self else { return }
@@ -909,7 +908,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
 
     /// Shows a question as a sheet on a chat window without a sheet (the front one first), or alone without one.
-    private func ask(_ alert: NSAlert, on preferred: NSWindow? = nil, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+    func ask(_ alert: NSAlert, on preferred: NSWindow? = nil, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         let candidates = [preferred, keyChatWindow?.window] + chatWindows.reversed().map(\.window)
         guard let window = candidates.compactMap({ $0 }).first(where: { $0.isVisible && $0.attachedSheet == nil }) else {
             openAlert = alert
@@ -1316,7 +1315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             case "quit": NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
             case "test-power-off":
                 NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willPowerOffNotification, object: NSWorkspace.shared)
-            default: break
+            default: ShareTestActions.handle(action, argument)
             }
         }
         #endif
@@ -1442,6 +1441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
         app.addItem(withTitle: "Zeus Setup…", action: #selector(showSetup(_:)), keyEquivalent: "")
+        FileSharingMenu.install(in: app)
         app.addItem(withTitle: "Show in Menu Bar", action: #selector(toggleMenuBar(_:)), keyEquivalent: "")
         app.addItem(withTitle: "Keep in Dock", action: #selector(keepInDock(_:)), keyEquivalent: "")
         app.addItem(.separator())

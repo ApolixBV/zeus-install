@@ -89,10 +89,29 @@ final class AutomationCenter {
         if changed, !value { tick() }
     }
 
-    private var sessionsBlocked: Bool {
+    /// A run is in progress.
+    var isRunning: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return blocked
+        return current != nil
+    }
+
+    /// The tick lock for a legacy review, or nil when a tick holds it (in this app or in the LaunchAgent process). Every tick holds it for
+    /// its whole run, so while the review holds it no run starts or is in progress. `releaseTickLock` ends it.
+    static func holdTickLock() -> Int32? {
+        let descriptor = open(Folder.lock, O_RDWR | O_CREAT, 0o600)
+        guard descriptor >= 0 else { return nil }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
+    }
+
+    static func releaseTickLock(_ descriptor: Int32) {
+        guard descriptor >= 0 else { return }
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
     }
 
     func tick() {
@@ -211,7 +230,7 @@ final class AutomationCenter {
         var latest = parsed
         for (index, entry) in runs.enumerated() {
             stateLock.lock()
-            let halt = stopping || blocked
+            let halt = stopping || blocked || LegacyReview.archiveMounted
             stateLock.unlock()
             var wait: String? = halt ? "app busy" : waitForNetwork() ? nil : "no network"
             if wait == nil {
