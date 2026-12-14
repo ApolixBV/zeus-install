@@ -19,7 +19,7 @@ You can get the zeus repo, the Zeus Editor plugin, and the Zeus app only with a 
 2. Copy this line, paste it into Terminal, and press Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/theo-henry/zeus-install/main/install-app.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ApolixBV/zeus-install/main/install-app.sh | bash
 ```
 
 3. Follow the instructions on the screen.
@@ -71,7 +71,7 @@ Versions 0.1.0, 0.1.1, and 0.1.2 of the app cannot update themselves: their upda
 To get the newest version, run the same install line one time in Terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/theo-henry/zeus-install/main/install-app.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ApolixBV/zeus-install/main/install-app.sh | bash
 ```
 
 Your projects and your history stay.
@@ -115,7 +115,7 @@ To build the app, see [app/README.md](app/README.md).
 2. Copy this line, paste it into Terminal, and press Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/theo-henry/zeus-install/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ApolixBV/zeus-install/main/install.sh | bash
 ```
 
 3. Follow the instructions on the screen.
@@ -168,11 +168,11 @@ Without the app:
    A plugin installed in the Zeus folder changes its `.claude/settings.json`, and then Zeus cannot update itself.
 
 ```text
-claude plugin marketplace add theo-henry/YAML-builder --scope user
+claude plugin marketplace add ApolixBV/YAML-builder --scope user
 claude plugin install celonis-yaml-builder@yaml-builder --scope user
-claude plugin marketplace add theo-henry/celonis-ocpm --scope user
+claude plugin marketplace add ApolixBV/celonis-ocpm --scope user
 claude plugin install celonis-ocpm@celonis-ocpm --scope user
-claude plugin marketplace add theo-henry/celonis-pql --scope user
+claude plugin marketplace add ApolixBV/celonis-pql --scope user
 claude plugin install celonis-pql@celonis-pql --scope user
 ```
 
@@ -351,7 +351,7 @@ When `main` has had unreleased app changes for more than 2 hours, the check fail
 The issue shows the cause, and it closes by itself when the app is released.
 To release after a failed test, fix the test, or start CI by hand: in Actions, open CI, choose Run workflow, and select `main`.
 
-The job needs the Actions secret `ZEUS_RELEASE_TOKEN` in this repo: a fine-grained personal access token with access to only the repo `theo-henry/zeus` and the permission Contents: read and write.
+The job needs the Actions secret `ZEUS_RELEASE_TOKEN` in this repo: a fine-grained personal access token with access to only the repo `ApolixBV/zeus` and the permission Contents: read and write.
 The token cannot do anything else.
 To make the token, open GitHub > Settings > Developer settings > Fine-grained tokens, and set a date for it to expire.
 Make a new token before that date, and replace the secret.

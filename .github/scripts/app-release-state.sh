@@ -17,7 +17,7 @@
 #   ZEUS_RELEASE_TOKEN               a token that can read that repo. When it is not set, gh uses GH_TOKEN or its login.
 set -euo pipefail
 
-RELEASE_REPO="${ZEUS_RELEASE_REPO:-theo-henry/zeus}"
+RELEASE_REPO="${ZEUS_RELEASE_REPO:-ApolixBV/zeus}"
 APP_PATHS=(app install.sh install-app.sh)
 
 newest_release_body() {

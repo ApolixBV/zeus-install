@@ -172,7 +172,7 @@ if wants release; then
   check "a version that is not higher than the newest app release is refused" '! release 1.9.5 && grep -q "not higher" "$WORK/release/out"'
   check "an existing release is refused (also a draft)" '! release 1.11.0 && grep -q "already exists" "$WORK/release/out"'
   check "a release is refused when zeus-editor cannot be checked (the simulated gh returns nothing for it)" \
-    '! env PATH="$BIN:$PATH" ZEUS_SIM_STATE="$STATE" "$CLONE/app/release.sh" >"$WORK/release/out" 2>&1 && grep -q "from theo-henry/zeus-editor is empty" "$WORK/release/out"'
+    '! env PATH="$BIN:$PATH" ZEUS_SIM_STATE="$STATE" "$CLONE/app/release.sh" >"$WORK/release/out" 2>&1 && grep -q "from ApolixBV/zeus-editor is empty" "$WORK/release/out"'
   check "nothing was released for the refused runs" '[ "$(created)" = 0 ]'
 
   echo "  (building the release app; this takes some minutes)"
@@ -181,7 +181,7 @@ if wants release; then
   TAG="app-v1.11.1"
   check "the version is the newest app release plus 1 in the last number ($TAG)" 'grep -q "^release create $TAG " "$STATE/gh.log"'
   check "the release goes to the private zeus repo and is not marked as its latest release" \
-    'grep "^release create" "$STATE/gh.log" | grep -q -- "-R theo-henry/zeus --title Zeus app 1.11.1 --latest=false"'
+    'grep "^release create" "$STATE/gh.log" | grep -q -- "-R ApolixBV/zeus --title Zeus app 1.11.1 --latest=false"'
   check "the release has Zeus.zip and its SHA-256 checksum" \
     '(cd "$STATE/created/$TAG" && shasum -a 256 -c Zeus.zip.sha256 >/dev/null)'
   ditto -x -k "$STATE/created/$TAG/Zeus.zip" "$WORK/release/unpacked" 2>/dev/null || true
@@ -266,8 +266,8 @@ if wants install; then
   new_mac install-noaccess
   releases "$STATE" "${ALL_RELEASES[@]}"
   publish "$STATE" app-v1.10.0 1.10.0
-  check "without access to one private repo, install-app.sh stops" '! install_app ZEUS_SIM_NO_ACCESS=theo-henry/celonis-pql'
-  check "it names the missing repo" 'grep -q "has no access to all the private Zeus repos" "$OUT" && grep -q "theo-henry/celonis-pql" "$OUT"'
+  check "without access to one private repo, install-app.sh stops" '! install_app ZEUS_SIM_NO_ACCESS=ApolixBV/celonis-pql'
+  check "it names the missing repo" 'grep -q "has no access to all the private Zeus repos" "$OUT" && grep -q "ApolixBV/celonis-pql" "$OUT"'
   check "it does not look for or download the app" '[ "$(downloads)" = 0 ] && [ ! -e "$APPS/Zeus.app" ]'
 
   new_mac install-ok
@@ -277,7 +277,7 @@ if wants install; then
   check "it runs the GitHub login and the access check first" \
     'grep -n "4/6 GitHub login\|5/6 Access to the Zeus repos\|6/6 Zeus app" "$OUT" | cut -d: -f2- | tr "\n" "|" | grep -q "4/6.*5/6.*6/6"'
   check "it downloads the newest app release from the private zeus repo (not drafts, pre-releases, or other tags)" \
-    'grep -q "^release download app-v1.10.0 -R theo-henry/zeus" "$STATE/gh.log"'
+    'grep -q "^release download app-v1.10.0 -R ApolixBV/zeus" "$STATE/gh.log"'
   check "the installed app is version 1.10.0 with a valid signature" \
     '[ "$(app_version "$APPS/Zeus.app")" = 1.10.0 ] && codesign --verify --strict "$APPS/Zeus.app"'
   check "it tells the user that the app opens and updates itself" 'grep -q "The Zeus app is installed." "$OUT" && grep -q "updates itself" "$OUT"'
@@ -452,7 +452,7 @@ if wants app; then
   app_case noaccess 1.0.0
   releases "$STATE" "app-v1.1.0:false:false"
   publish "$STATE" app-v1.1.0 1.1.0
-  launch ZEUS_SIM_NO_ACCESS=theo-henry/zeus
+  launch ZEUS_SIM_NO_ACCESS=ApolixBV/zeus
   check "without access (or offline), the app starts its current version" \
     'wait_for "update: none (no release list" 60 && wait_for "setup ended: check=true" 60 && [ "$(app_version "$APPS/Zeus.app")" = 1.0.0 ]'
   check "it shows no download and no message" '! grep -q "update window: downloading" "$TRACE" && ! grep -qi "alert\|failed" "$TRACE"'

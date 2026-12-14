@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks that the globe of the app is the same as the globe of the Zeus chat page (private repo theo-henry/zeus-editor, main).
+# Checks that the globe of the app is the same as the globe of the Zeus chat page (private repo ApolixBV/zeus-editor, main).
 # The loading screen of the app shows its own copy of the globe and hands over to the chat globe, so both must look the same:
 #   - app/Resources/globe.js must equal src/chat/client/globe.js of zeus-editor, apart from the header comment and `export`.
 #   - The background colour of the loading screen (Loader.swift, the page and LoaderPage.background) and of the status page (StatusPage.swift) must equal
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-EDITOR_REPO="${ZEUS_EDITOR_REPO:-theo-henry/zeus-editor}"
+EDITOR_REPO="${ZEUS_EDITOR_REPO:-ApolixBV/zeus-editor}"
 GLOBE_PATH="src/chat/client/globe.js"
 CSS_PATH="src/chat/chat.css"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/zeus-globe-check.XXXXXX")"

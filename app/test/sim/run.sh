@@ -1351,7 +1351,7 @@ stop_app
 
 echo
 echo "Scenario 5: the account has no access to one private repo"
-start_app noaccess ZEUS_SIM_NO_ACCESS=theo-henry/celonis-pql
+start_app noaccess ZEUS_SIM_NO_ACCESS=ApolixBV/celonis-pql
 check "the setup window checks this Mac" 'wait_for "setup ended: check=true code=0" 30'
 act setup-install
 wait_for "setup event: ask anaconda " 40 >/dev/null && act setup-answer-yes

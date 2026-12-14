@@ -2,7 +2,7 @@
 # Installs the Zeus app on macOS and opens it. The app then sets up everything else.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/theo-henry/zeus-install/main/install-app.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ApolixBV/zeus-install/main/install-app.sh | bash
 #
 # The app is in a release of the private zeus repo, so only a GitHub account with access can download it.
 # This script runs install.sh with --app-only: it installs the GitHub CLI, logs you in to GitHub, and checks
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 WORK=""
-ZEUS_INSTALL_URL="${ZEUS_INSTALL_URL:-https://raw.githubusercontent.com/theo-henry/zeus-install/main/install.sh}"
+ZEUS_INSTALL_URL="${ZEUS_INSTALL_URL:-https://raw.githubusercontent.com/ApolixBV/zeus-install/main/install.sh}"
 
 fail() {
   printf '\n\033[1;31mStopped:\033[0m %s\n' "$1" >&2

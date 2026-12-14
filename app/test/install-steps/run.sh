@@ -124,6 +124,19 @@ check "a failed EU step reports its key, and a later failure has no step key" \
 check "after a result, a failure has no step key" \
   '[ "$(sourced ZEUS_INSTALL_APP=1 -- "step node; record done Node.js; fail \"Later\"" | grep "^@@zeus" | tail -1)" = "@@zeus failed - Later" ]'
 
+echo "The workspace clone (clone_workspace)"
+# A clone made before the move to ApolixBV keeps the old origin; a clone made after it has the new one.
+mkdir -p "$WORK/old-clone" "$WORK/new-clone" "$WORK/other-clone"
+git -C "$WORK/old-clone" init -q && git -C "$WORK/old-clone" remote add origin https://github.com/theo-henry/zeus.git
+git -C "$WORK/new-clone" init -q && git -C "$WORK/new-clone" remote add origin https://github.com/ApolixBV/zeus.git
+git -C "$WORK/other-clone" init -q && git -C "$WORK/other-clone" remote add origin https://github.com/someone/zeus-fork.git
+check "clone_workspace updates a clone with the old origin" \
+  'sourced -- "update_workspace() { echo UPDATED; }; clone_workspace \"$WORK/old-clone\" zeus" | grep -qx UPDATED'
+check "clone_workspace updates a clone with the new origin" \
+  'sourced -- "update_workspace() { echo UPDATED; }; clone_workspace \"$WORK/new-clone\" zeus" | grep -qx UPDATED'
+check "clone_workspace refuses a folder whose origin is another repo" \
+  'sourced -- "update_workspace() { echo UPDATED; }; clone_workspace \"$WORK/other-clone\" zeus" | grep -q "is not the zeus repo" && ! sourced -- "update_workspace() { echo UPDATED; }; clone_workspace \"$WORK/other-clone\" zeus" | grep -q UPDATED'
+
 echo
 if [ "$FAILURES" -eq 0 ]; then
   echo "All checks passed."
