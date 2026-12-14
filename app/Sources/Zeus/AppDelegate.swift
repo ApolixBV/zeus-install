@@ -378,7 +378,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// A new tab of this mode. An EU tab starts only while the EU vault is open: Touch ID opens it first. `opened` gets
     /// the new tab; with it, an EU tab that can not start opens no Standard tab in its place.
     func newChat(mode: ZeusMode, opened: ((ChatTab) -> Void)? = nil) {
-        guard !lifecycle.app.blocksSessions, !openingEU else { return }
+        guard !lifecycle.app.blocksSessions, !openingEU, !LegacyReview.shared.deferChat({ [weak self] in self?.newChat(mode: mode, opened: opened) }) else { return }
         if mode == .eu {
             let standardFallback = opened == nil && chatTabs.isEmpty
             let missing = EUSetup.missing()

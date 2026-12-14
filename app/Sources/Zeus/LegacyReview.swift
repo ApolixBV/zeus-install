@@ -67,7 +67,12 @@ final class LegacyReview {
     private(set) var message: String?
     private let queue = DispatchQueue(label: "zeus.legacy-review")
     /// Called on the main queue with the words of the result once the vault is locked again.
-    private var finished: ((String) -> Void)?
+    private var finished: ((Outcome, String) -> Void)?
+    private var outcome = Outcome.failed
+    /// Chats that were asked for while the copy ran: they start when the vault is locked again.
+    private var waitingChats: [() -> Void] = []
+
+    enum Outcome { case refused, failed, copied }
 
     // MARK: Start and end
 
@@ -85,14 +90,14 @@ final class LegacyReview {
 
     /// Sets the simple EU folder aside, opens the vault after Touch ID, and copies the files that Zeus clears. `finished` gets the
     /// words of the result on the main queue, also when the copy does not start. Main queue.
-    func begin(finished: ((String) -> Void)? = nil) {
+    func begin(finished: ((Outcome, String) -> Void)? = nil) {
         guard phase == .closed else { return }
-        if let refusal = Self.refusal() { message = refusal; Trace.log("legacy review: refused: \(refusal)"); finished?(refusal); return }
+        if let refusal = Self.refusal() { message = refusal; Trace.log("legacy review: refused: \(refusal)"); finished?(.refused, refusal); return }
         // The tick lock excludes every automation run, also one of the LaunchAgent in another process, until the review has ended.
         guard let tickLock = AutomationCenter.holdTickLock() else {
             message = "An automation run is in progress. Try again when it has finished: no run may start while the old vault is open."
             Trace.log("legacy review: refused: an automation tick holds the lock")
-            finished?(message ?? "")
+            finished?(.refused, message ?? "")
             return
         }
         Self.tickLock = tickLock
@@ -101,6 +106,7 @@ final class LegacyReview {
         message = nil
         files = []
         self.finished = finished
+        outcome = .failed
         queue.async {
             do { try EUFolderHold.setAside() } catch {
                 DispatchQueue.main.async { self.end(error.localizedDescription) }
@@ -119,16 +125,30 @@ final class LegacyReview {
 
     /// Once after the switch, at a start before the first tab opens: copies the cleared files of the old vault without a question (a
     /// Touch ID prompt opens the vault). A start that finds a tab or a run waits for the next start; a copy that began counts as tried,
-    /// and Shared Files can copy again. False when nothing started: the caller goes on at once; otherwise `finished` runs when the
-    /// vault is locked again. Main queue.
-    func copyAtStart(finished: @escaping () -> Void) -> Bool {
+    /// and Shared Files can copy again. Main queue.
+    func copyAtStart() {
         let sharing = FileSharing.shared
-        guard phase == .closed, sharing.status == .active, EUVault.shared.exists, !sharing.legacyCopyTried, Self.refusal() == nil else { return false }
+        guard phase == .closed, sharing.status == .active, EUVault.shared.exists, !sharing.legacyCopyTried, Self.refusal() == nil else { return }
         Trace.log("legacy review: copy at start")
-        begin { _ in finished() }
+        begin()
+        if phase != .closed { sharing.markLegacyCopyTried() }
+    }
+
+    /// A chat that is asked for while the copy runs waits for the end of the copy, with a one-line note on screen, and starts by itself.
+    /// False when no copy runs: the caller starts the chat now. Main queue.
+    func deferChat(_ start: @escaping () -> Void) -> Bool {
         guard phase != .closed else { return false }
-        sharing.markLegacyCopyTried()
+        waitingChats.append(start)
+        CopyWaitNote.show()
+        Trace.log("legacy review: a chat waits for the copy")
         return true
+    }
+
+    private func startWaitingChats() {
+        let waiting = waitingChats
+        waitingChats = []
+        CopyWaitNote.close()
+        waiting.forEach { $0() }
     }
 
     /// Locks the vault and puts the folder back, then tells `finished` the result. The old vault counts as open until then: no chat starts.
@@ -137,24 +157,30 @@ final class LegacyReview {
         message = note
         EUVault.shared.lock(force: true) { result in
             if case let .failure(failure) = result {
-                self.message = "The EU vault could not be locked (\(failure.localizedDescription)). Quit Zeus to lock it; no chat starts until then."
+                self.message = [note, "The EU vault could not be locked (\(failure.localizedDescription)). Quit Zeus to lock it; no chat starts until then."]
+                    .compactMap { $0 }.joined(separator: "\n")
                 Trace.log("legacy review: vault stays open")
                 let done = self.finished
                 self.finished = nil
-                done?(self.message ?? "")
+                done?(.failed, self.message ?? "")
+                self.startWaitingChats()
                 return
             }
             self.queue.async {
                 let restored = EUFolderHold.restore()
                 DispatchQueue.main.async {
-                    if !restored { self.message = "The folder that holds your simple EU files is still set aside. The next start of Zeus puts it back." }
+                    if !restored {
+                        self.message = [note, "The folder that holds your simple EU files is still set aside. The next start of Zeus puts it back."]
+                            .compactMap { $0 }.joined(separator: "\n")
+                    }
                     Self.setOpen(false)
                     self.files = []
                     self.phase = .closed
                     Trace.log("legacy review: closed, folder \(restored ? "back" : "still set aside")")
                     let done = self.finished
                     self.finished = nil
-                    done?(self.message ?? "The cleared files are copied into the shared project files.")
+                    done?(restored ? self.outcome : .failed, self.message ?? "")
+                    self.startWaitingChats()
                 }
             }
         }
@@ -216,6 +242,7 @@ final class LegacyReview {
         Trace.log("legacy review: copied \(copied) files, \(present) were already there, \(kept) stay held")
         DispatchQueue.main.async {
             let summary = "\(copied) cleared file\(copied == 1 ? "" : "s") copied into the shared project files, \(present) already there, \(kept) held back by Zeus."
+            self.outcome = .copied
             self.end([listed.isEmpty ? nil : summary, self.message].compactMap { $0 }.joined(separator: "\n"))
         }
     }
@@ -302,7 +329,7 @@ enum EUFolderHold {
         guard lstat(mount, &info) == 0 else { return }
         guard Handover.isDirectory(mount), !EUVault.isMountPoint(mount) else { throw Failure(message: "\(EUSetup.display(mount)) is not a plain folder.") }
         if EUVault.mountFolderIsFree() { return }
-        guard rename(mount, held) == 0 else { throw Failure(message: "The app could not set \(EUSetup.display(mount)) aside for the review.") }
+        guard rename(mount, held) == 0 else { throw Failure(message: "The app could not set \(EUSetup.display(mount)) aside for the copy.") }
         Trace.log("legacy review: simple EU folder set aside")
     }
 

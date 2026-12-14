@@ -175,18 +175,22 @@ share_scenario() {
   # The next start: the pair is compatible and the policy is active; before the first tab opens the app copies the files that Zeus
   # clears from the old vault (Touch ID is answered by the test), without a question.
   DIALOGS=0 NOTICES=0
+  # The check of each file takes 3 seconds, so the first tab is asked for while the old vault is open.
+  printf '3\n' >"$STATE/legacy-delay"
   launch_app share-2 "${env_flags[@]}"
   need "the app copies the cleared legacy file at the start, before a tab opens" \
     'wait_for "legacy review: copy at start" 60 && wait_for "legacy review: approve acme vault:0a1b2c3d: staged" 90 && wait_for "legacy review: closed, folder back" 60'
   check "a file that Zeus holds is not copied: no approval is signed" \
     'grep -q "legacy review: review acme vault:4e5f6a7b: held" "$TRACE" && ! grep -q "legacy review: approve acme vault:4e5f6a7b" "$TRACE" && [ ! -e "$SANDBOX/.zeus/legacy-approvals/acme--4e5f6a7b.json" ] && [ ! -d "$SANDBOX/Code/zeus/clients/acme/handoff/legacy-cleared/4e5f6a7b" ]'
   check "the copy of the clear file has its receipt, and the approval record is private" \
-    '[ -f "$SANDBOX/Code/zeus/clients/acme/handoff/legacy-cleared/0a1b2c3d/notes.md.receipt.json" ] && [ "$(stat -f %Lp "$SANDBOX/.zeus/legacy-approvals/acme--0a1b2c3d.json")" = 600 ] && grep -q "legacy review: copied 1 files, 1 stay held" "$TRACE"'
+    '[ -f "$SANDBOX/Code/zeus/clients/acme/handoff/legacy-cleared/0a1b2c3d/notes.md.receipt.json" ] && [ "$(stat -f %Lp "$SANDBOX/.zeus/legacy-approvals/acme--0a1b2c3d.json")" = 600 ] && grep -q "legacy review: copied 1 files, 0 were already there, 1 stay held" "$TRACE"'
   check "a vault project without a workspace folder is reported, by count only" 'legacy_state_has "1 project in the old vault has no folder in this workspace" && ! grep "legacy review state" "$TRACE" | tail -1 | grep -q "gone"'
   check "the originals in the vault are the same bytes: the vault is encrypted and locked, the folder of simple EU is back" \
     '! vault_mounted && vault_encrypted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
   need "after the copy the app opens a chat" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1'
-  check "the copy ended before the first tab started: no tab met the open vault" 'before_first_session "legacy review: closed" && ! grep -q "session not started" "$TRACE"'
+  rm -f "$STATE/legacy-delay"
+  check "the first tab waited for the copy with a one-line note and started by itself after it: no error beside the open vault" \
+    'grep -q "legacy review: wait note shown" "$TRACE" && before_first_session "legacy review: closed" && ! grep -q "session not started" "$TRACE"'
   SESSION_STOPS="$(stops)"
   need "the shared files are active after the restart" 'wait_for "file sharing: start: active" 30 && share_state_has "active" && [ -f "$ACTIVATION" ]'
   check "the record is private to the user" '[ "$(stat -f %Lp "$ACTIVATION")" = 600 ] && [ "$(stat -f %Lp "$SANDBOX/.zeus")" = 700 ]'
@@ -214,8 +218,10 @@ share_scenario() {
   python3 -c 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); time.sleep(8)' "$SANDBOX/Library/Application Support/Zeus/automations.lock" &
   LOCK_PID=$!
   sleep 1
+  act "test-modal-answers:0"
   act test-legacy-copy
-  check "the copy does not start while an automation tick of another process runs" 'wait_for "legacy review: refused: an automation tick holds the lock" 20 && ! vault_mounted && [ -f "$VAULT/editor/state.txt" ]'
+  check "the copy does not start while an automation tick of another process runs, and says so" \
+    'wait_for "legacy review: refused: an automation tick holds the lock" 20 && wait_count "file sharing: notice: The copy can not start" 2 20 && ! vault_mounted && [ -f "$VAULT/editor/state.txt" ]'
   wait "$LOCK_PID"
   printf '6\n' >"$STATE/legacy-delay"
   act "test-modal-answers:1"

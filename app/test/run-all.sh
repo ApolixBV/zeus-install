@@ -102,7 +102,7 @@ SUITES=(
   "sim quit|300|full|sim|--quit"
   # Settings > Integrations: the page bridge and the native sheets in the real app, with the Atlassian stand-in.
   "sim integrations|600|full|sim|--integrations"
-  # Shared files: the version gate, the restart, the consent, the rollback and the review of legacy vault files (real hdiutil vault).
+  # Shared files: the version gate, the switch of isolation, the restart, the copy of the legacy vault's cleared files and the rollback (real hdiutil vault).
   "sim share|900|full|sim|--share"
 )
 

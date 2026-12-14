@@ -109,9 +109,37 @@ final class FileSharingMenu: NSObject {
             report(refusal, done: "", text: "", failed: "The copy can not start")
             return
         }
-        LegacyReview.shared.begin { [weak self] words in
-            self?.report(nil, done: "Legacy files copied", text: words, failed: "")
+        LegacyReview.shared.begin { [weak self] outcome, words in
+            switch outcome {
+            case .copied: self?.report(nil, done: "Legacy files copied", text: words, failed: "")
+            case .refused: self?.report(words, done: "", text: "", failed: "The copy can not start")
+            case .failed: self?.report(words, done: "", text: "", failed: "The copy did not finish")
+            }
         }
+    }
+}
+
+/// The one line on screen while a chat waits for the copy of the old vault's cleared files.
+enum CopyWaitNote {
+    private static var panel: NSPanel?
+
+    static func show() {
+        guard panel == nil else { return }
+        let label = NSTextField(labelWithString: "The old EU vault is open for a review of its files from Zeus. Your chat opens when it is done.")
+        label.frame = NSRect(x: 24, y: 20, width: 520, height: 20)
+        let note = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 568, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        note.title = "Zeus"
+        note.isReleasedWhenClosed = false
+        note.contentView?.addSubview(label)
+        note.center()
+        Front.show(note)
+        panel = note
+        Trace.log("legacy review: wait note shown")
+    }
+
+    static func close() {
+        panel?.close()
+        panel = nil
     }
 }
 
@@ -156,7 +184,7 @@ enum ShareTestActions {
         case "test-legacy-copy": FileSharingMenu.shared.startCopy()
         case "test-legacy-state":
             let model = LegacyReview.shared
-            Trace.log("legacy review state: phase=\(model.phase) open=\(LegacyReview.isOpen) message=\(model.message ?? "-") files=\(model.files.map { "\($0.key)=\(LegacyReview.trace($0.state))" })")
+            Trace.log("legacy review state: phase=\(model.phase) open=\(LegacyReview.isOpen) message=\((model.message ?? "-").replacingOccurrences(of: "\n", with: " | ")) files=\(model.files.map { "\($0.key)=\(LegacyReview.trace($0.state))" })")
         default: break
         }
     }

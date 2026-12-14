@@ -104,7 +104,7 @@ final class ZeusSession: TerminalSource {
         }
         if LegacyReview.archiveMounted {
             throw NSError(domain: "Zeus", code: 6, userInfo: [NSLocalizedDescriptionKey:
-                "The old EU vault is open (while its cleared files are copied, or left open). Wait until the copy has ended, or quit Zeus to lock the vault, then start the chat again."])
+                "The old EU vault is open for a review of its files from Zeus."])
         }
         if isolated, !EUVault.isOpen {
             throw NSError(domain: "Zeus", code: 5, userInfo: [NSLocalizedDescriptionKey:

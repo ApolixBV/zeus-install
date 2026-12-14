@@ -6,13 +6,15 @@ import Foundation
 /// The transition has four steps, and the app takes each one only when the versions that run allow it:
 /// 1. The installed Zeus (`version`: contract 7 or later, with its file policy) and Zeus Editor (the contract that it reported, and
 ///    its attachment key list) must both be the compatible ones. An old or mixed pair keeps today's boundary: nothing here changes.
-/// 2. A Mac that runs isolated EU (`isolation` in the EU profile) asks the user first (`retireIsolation`). Isolation off stops the vault
-///    and the handover for new chats; the encrypted vault stays on disk, and `rollback` turns isolation on again.
+/// 2. A Mac that runs isolated EU (`isolation` in the EU profile) turns isolation off by itself at the first start, before a tab opens,
+///    unless the person went back (`retireIsolation`; Shared Files asks the same question after a Go Back). Isolation off stops the
+///    vault and the handover for new chats; the encrypted vault stays on disk, and `rollback` turns isolation on again.
 /// 3. A policy applies to a session that starts after it, so the app records the compatible versions on one app run and writes its signed
 ///    activation record on a later run (`Transition`). No tab changes its policy while it runs.
-/// 4. With the activation record, the user can review the files of the old vault one by one (`LegacyReview`).
+/// 4. With the activation record, the next start copies every file of the old vault that Zeus clears into the project (`LegacyReview`).
 ///
-/// The app never deletes, moves into the shared files, or decrypts anything by itself: the vault, its index and its stubs are not written.
+/// The app never deletes anything and never writes the vault, its index or its stubs. It opens the vault (Touch ID) only for the copy,
+/// and only Zeus copies a file, after its own check.
 final class FileSharing {
     static let shared = FileSharing()
     static let changed = Notification.Name("ZeusFileSharingChanged")
@@ -110,7 +112,9 @@ final class FileSharing {
                 // The choice is made once, without a question: isolation goes off at a start before the first tab, unless the person went back.
                 if result == .needsIsolationChoice, !keepIsolation {
                     self.retireIsolation { _ in self.startStepEnded() }
-                } else if result != .active || !LegacyReview.shared.copyAtStart(finished: { self.startStepEnded() }) {
+                } else {
+                    // The copy runs on while the first tab opens: that tab waits for it (`LegacyReview.deferChat`).
+                    if result == .active { LegacyReview.shared.copyAtStart() }
                     self.startStepEnded()
                 }
             }
