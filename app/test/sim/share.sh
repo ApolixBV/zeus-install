@@ -66,6 +66,14 @@ legacy_state_has() {
   wait_count "legacy review state: " $((before + 1)) 10 >/dev/null && grep "legacy review state: " "$TRACE" | tail -1 | grep -qF -- "$1"
 }
 
+# before_first_session <text>: the trace has this text, and its first line comes before the first chat session starts.
+before_first_session() {
+  local at session
+  at="$(grep -n -- "$1" "$TRACE" | head -1 | cut -d: -f1)"
+  session="$(grep -n "session [0-9]* started" "$TRACE" | head -1 | cut -d: -f1)"
+  [ -n "$at" ] && [ -n "$session" ] && [ "$at" -lt "$session" ]
+}
+
 # zeus_accepts <activation | approval>: the real Zeus (legacy_file_review.py of the zeus repo) accepts the record of the app by its own
 # rules (the contract and the policy it knows, the restart, the signature; for an approval, the project, file and bytes).
 zeus_accepts() {
@@ -178,6 +186,7 @@ share_scenario() {
   check "the originals in the vault are the same bytes: the vault is encrypted and locked, the folder of simple EU is back" \
     '! vault_mounted && vault_encrypted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
   need "after the copy the app opens a chat" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1'
+  check "the copy ended before the first tab started: no tab met the open vault" 'before_first_session "legacy review: closed" && ! grep -q "session not started" "$TRACE"'
   SESSION_STOPS="$(stops)"
   need "the shared files are active after the restart" 'wait_for "file sharing: start: active" 30 && share_state_has "active" && [ -f "$ACTIVATION" ]'
   check "the record is private to the user" '[ "$(stat -f %Lp "$ACTIVATION")" = 600 ] && [ "$(stat -f %Lp "$SANDBOX/.zeus")" = 700 ]'
@@ -214,11 +223,13 @@ share_scenario() {
   need "the copy opens the old vault after Touch ID" 'wait_count "legacy review: listed 2 files in 1 projects" 2 90 && vault_mounted'
   check "the folder of simple EU is set aside while the vault is open" '[ ! -e "$VAULT/editor/state.txt" ] && [ -f "$SANDBOX/.zeus/eu.set-aside-by-review/editor/state.txt" ]'
   act test-new-standard-chat
-  check "a new tab can not start while the vault is open" 'wait_for "session not started: The old EU vault is open (for the" 15'
+  check "a new tab can not start while the vault is open" 'wait_for "session not started: The old EU vault is open (while its cleared" 15'
   check "no original in the vault is changed or deleted by the copy" '[ "$(tree_hash "$VAULT/vault")" = "$VAULT_TREE" ]'
   check "the copy ends: the vault locks and the folder of simple EU is back" \
     'wait_count "legacy review: closed, folder back" 2 90 && ! vault_mounted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
   rm -f "$STATE/legacy-delay"
+  check "a second copy finds the file already there: its signed record stays and it is not counted as held" \
+    'grep -q "legacy review: copied 0 files, 1 were already there, 1 stay held" "$TRACE" && [ -f "$SANDBOX/.zeus/legacy-approvals/acme--0a1b2c3d.json" ]'
   check "the vault bundle is still there and encrypted" '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted'
 
   # Rollback: the old isolated EU comes back with the saved profile, byte for byte.
@@ -257,6 +268,7 @@ PY
   need "isolation goes off at the start without a question" \
     'wait_for "file sharing: isolation off: done" 60 && python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))[\"isolation\"] is False else 1)" "$PROFILE" && ! grep -q "file sharing: dialog:" "$TRACE" && ! grep -q "file sharing: notice:" "$TRACE"'
   need "the app opens a chat after that" 'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT'
+  check "isolation went off before the first tab started" 'before_first_session "file sharing: isolation off: done"'
   check "the vault is untouched and encrypted, and the activation waits for the next start" \
     '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted && share_state_has "waiting for a restart" && [ ! -e "$ACTIVATION" ]'
   stop_app

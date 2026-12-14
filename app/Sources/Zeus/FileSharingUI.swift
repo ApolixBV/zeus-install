@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 /// Zeus > Shared Files…: what the shared file policy does on this Mac and the choices that it leaves (`FileSharing`), as questions
-/// in the style of the other mode questions. Each change of the policy asks first and says what it keeps and what it gives up.
+/// in the style of the other mode questions. The automatic steps run without a question; the choices that remain are Turn Off Isolation, Go Back and the copy of the old vault's files.
 final class FileSharingMenu: NSObject {
     static let shared = FileSharingMenu()
     private var delegate: AppDelegate? { NSApp.delegate as? AppDelegate }
@@ -145,7 +145,6 @@ enum ShareTestActions {
     }
 
     static func handle(_ action: String, _ argument: String) {
-        let parts = argument.split(separator: " ").map(String.init)
         switch action {
         case "test-share-state":
             Trace.log("file sharing state: \(FileSharing.trace(FileSharing.shared.status)) rollback=\(FileSharing.shared.canRollback) profile-isolated=\(EUProfile.isolated)")

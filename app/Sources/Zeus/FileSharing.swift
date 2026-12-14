@@ -176,7 +176,7 @@ final class FileSharing {
         if SessionManager.shared.sessions.contains(where: \.isAlive) || AutomationCenter.shared.isRunning {
             return "Close every Zeus tab first. A chat keeps the file policy that it started with."
         }
-        if LegacyReview.isOpen { return "Close the review of legacy files first." }
+        if LegacyReview.isOpen { return "Wait until the copy of the legacy files has ended." }
         if EUVault.shared.isMounted { return "The EU vault is open. Quit Zeus to lock it, then try again." }
         return nil
     }
@@ -211,7 +211,6 @@ final class FileSharing {
         guard saveState(state) else { return "The app could not save how to undo the change, so it changed nothing." }
         if let failure = Self.replace(file, with: written) {
             state.retirement = nil
-            state.keepIsolation = true
             state.seenRun = nil
             saveState(state)
             return failure

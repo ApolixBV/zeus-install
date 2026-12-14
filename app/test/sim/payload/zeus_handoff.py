@@ -300,6 +300,8 @@ def legacy(root, project, args):
         out({"project": project, "id": ident, "status": "held", "reason": "changed-since-approval"})
     target = root / "clients" / project / "handoff" / "legacy-cleared" / ident.removeprefix("vault:")
     target.mkdir(parents=True, exist_ok=True)
+    if (target / Path(name).name).exists():
+        out({"project": project, "id": ident, "status": "held", "reason": "destination-exists"})
     (target / Path(name).name).write_bytes(data)
     write_json(target / (Path(name).name + ".receipt.json"), {"id": ident, "sha256": digest})
     out({"project": project, "id": ident, "status": "staged", "path": str((target / Path(name).name).relative_to(root)), "sha256": digest})

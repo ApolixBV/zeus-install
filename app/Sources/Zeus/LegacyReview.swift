@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import SwiftUI
 
 /// The copy of the cleared files of the old EU vault (zeus references/zeus-editor.md, "legacy-vault approval"). Zeus lists a
 /// project's vault files only as opaque identifiers, checks one file (`handoff legacy <project> --review <id>`) and, with the app's
@@ -12,7 +11,7 @@ import SwiftUI
 /// no chat and no automation starts (`archiveMounted`), so no session can read it, and a copy does not start while one runs. Zeus reads the
 /// vault at `~/.zeus/eu`; simple EU keeps its Editor state in that folder too, and a mount would hide it, so the folder is set aside
 /// (renamed, never copied or deleted) for the copy and put back after the lock (`EUFolderHold`).
-final class LegacyReview: ObservableObject {
+final class LegacyReview {
     static let shared = LegacyReview()
 
     private static let lock = NSLock()
@@ -47,11 +46,12 @@ final class LegacyReview: ObservableObject {
 
     enum State: Equatable {
         case unchecked
-        case busy
         /// Zeus checked the file; the digest is of the bytes that an approval covers.
         case clear(String)
         case held(String)
         case staged(String)
+        /// Zeus found the cleared copy already in the shared files (an earlier copy): its signed record stays.
+        case present
         case failed(String)
     }
 
@@ -62,12 +62,10 @@ final class LegacyReview: ObservableObject {
         var key: String { project + "/" + id }
     }
 
-    @Published private(set) var phase = Phase.closed
-    @Published private(set) var files: [File] = []
-    @Published private(set) var message: String?
+    private(set) var phase = Phase.closed
+    private(set) var files: [File] = []
+    private(set) var message: String?
     private let queue = DispatchQueue(label: "zeus.legacy-review")
-    /// The window closed while the vault was still opening: the review ends as soon as it is open.
-    private var closeWhenOpen = false
     /// Called on the main queue with the words of the result once the vault is locked again.
     private var finished: ((String) -> Void)?
 
@@ -85,14 +83,16 @@ final class LegacyReview: ObservableObject {
         return nil
     }
 
-    /// Sets the simple EU folder aside, opens the vault after Touch ID, and lists the held files. Main queue.
+    /// Sets the simple EU folder aside, opens the vault after Touch ID, and copies the files that Zeus clears. `finished` gets the
+    /// words of the result on the main queue, also when the copy does not start. Main queue.
     func begin(finished: ((String) -> Void)? = nil) {
         guard phase == .closed else { return }
-        if let refusal = Self.refusal() { message = refusal; Trace.log("legacy review: refused: \(refusal)"); return }
+        if let refusal = Self.refusal() { message = refusal; Trace.log("legacy review: refused: \(refusal)"); finished?(refusal); return }
         // The tick lock excludes every automation run, also one of the LaunchAgent in another process, until the review has ended.
         guard let tickLock = AutomationCenter.holdTickLock() else {
             message = "An automation run is in progress. Try again when it has finished: no run may start while the old vault is open."
             Trace.log("legacy review: refused: an automation tick holds the lock")
+            finished?(message ?? "")
             return
         }
         Self.tickLock = tickLock
@@ -100,7 +100,6 @@ final class LegacyReview: ObservableObject {
         phase = .opening
         message = nil
         files = []
-        closeWhenOpen = false
         self.finished = finished
         queue.async {
             do { try EUFolderHold.setAside() } catch {
@@ -119,24 +118,20 @@ final class LegacyReview: ObservableObject {
     }
 
     /// Once after the switch, at a start before the first tab opens: copies the cleared files of the old vault without a question (a
-    /// Touch ID prompt opens the vault). A start that finds a tab or a run waits for the next start; any other end counts as tried, and
-    /// Shared Files can copy again. Main queue.
-    /// False when nothing started: the caller goes on at once; otherwise `finished` runs when the vault is locked again.
+    /// Touch ID prompt opens the vault). A start that finds a tab or a run waits for the next start; a copy that began counts as tried,
+    /// and Shared Files can copy again. False when nothing started: the caller goes on at once; otherwise `finished` runs when the
+    /// vault is locked again. Main queue.
     func copyAtStart(finished: @escaping () -> Void) -> Bool {
         let sharing = FileSharing.shared
         guard phase == .closed, sharing.status == .active, EUVault.shared.exists, !sharing.legacyCopyTried, Self.refusal() == nil else { return false }
-        sharing.markLegacyCopyTried()
         Trace.log("legacy review: copy at start")
         begin { _ in finished() }
-        return phase != .closed
+        guard phase != .closed else { return false }
+        sharing.markLegacyCopyTried()
+        return true
     }
 
-    /// Locks the vault and puts the folder back. Main queue. The review stays closed to sessions while the vault is still open.
-    func close() {
-        if phase == .opening { closeWhenOpen = true }
-        if phase == .open { end(nil) }
-    }
-
+    /// Locks the vault and puts the folder back, then tells `finished` the result. The old vault counts as open until then: no chat starts.
     private func end(_ note: String?) {
         phase = .closing
         message = note
@@ -144,6 +139,9 @@ final class LegacyReview: ObservableObject {
             if case let .failure(failure) = result {
                 self.message = "The EU vault could not be locked (\(failure.localizedDescription)). Quit Zeus to lock it; no chat starts until then."
                 Trace.log("legacy review: vault stays open")
+                let done = self.finished
+                self.finished = nil
+                done?(self.message ?? "")
                 return
             }
             self.queue.async {
@@ -200,23 +198,24 @@ final class LegacyReview: ObservableObject {
             self.files = found
             self.message = notes.isEmpty ? (found.isEmpty ? "No held files in the old vault." : nil) : notes.joined(separator: "\n")
             self.phase = .open
-            if self.closeWhenOpen { self.end(nil) } else { self.queue.async { self.copyAll(found) } }
+            self.queue.async { self.copyAll(found) }
         }
     }
 
     /// Checks every listed file with Zeus and copies each one that Zeus clears, then locks the vault. Queue.
     private func copyAll(_ listed: [File]) {
         var copied = 0
+        var present = 0
         var kept = 0
         for file in listed {
             var state = checkNow(file.project, file.id)
             if case let .clear(digest) = state { state = stageNow(file.project, file.id, digest) }
-            if Self.isStaged(state) { copied += 1 } else { kept += 1 }
+            if Self.isStaged(state) { copied += 1 } else if state == .present { present += 1 } else { kept += 1 }
             DispatchQueue.main.async { self.set(file.project, file.id, state) }
         }
-        Trace.log("legacy review: copied \(copied) files, \(kept) stay held")
+        Trace.log("legacy review: copied \(copied) files, \(present) were already there, \(kept) stay held")
         DispatchQueue.main.async {
-            let summary = "\(copied) cleared file\(copied == 1 ? "" : "s") copied into the shared project files, \(kept) held back by Zeus."
+            let summary = "\(copied) cleared file\(copied == 1 ? "" : "s") copied into the shared project files, \(present) already there, \(kept) held back by Zeus."
             self.end([listed.isEmpty ? nil : summary, self.message].compactMap { $0 }.joined(separator: "\n"))
         }
     }
@@ -249,11 +248,13 @@ final class LegacyReview: ObservableObject {
             if answer["project"] as? String == project, answer["id"] as? String == id, answer["status"] as? String == "staged", answer["sha256"] as? String == digest,
                let path = answer["path"] as? String {
                 next = .staged(path)
+            } else if answer["reason"] as? String == "destination-exists" {
+                next = .present
             } else {
                 next = .held(answer["reason"] as? String ?? "held")
             }
         } catch { next = .failed(error.localizedDescription) }
-        if approved, !Self.isStaged(next) { FileSharing.shared.records.removeApproval(project: project, id: id) }
+        if approved, !Self.isStaged(next), next != .present { FileSharing.shared.records.removeApproval(project: project, id: id) }
         Trace.log("legacy review: approve \(project) \(id): \(Self.trace(next))")
         return next
     }
@@ -270,10 +271,10 @@ final class LegacyReview: ObservableObject {
     static func trace(_ state: State) -> String {
         switch state {
         case .unchecked: return "unchecked"
-        case .busy: return "busy"
         case .clear: return "clear"
         case let .held(reason): return "held \(reason)"
         case let .staged(path): return "staged \(path)"
+        case .present: return "present"
         case let .failed(words): return "failed \(words)"
         }
     }
