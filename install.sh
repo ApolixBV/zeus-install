@@ -4,7 +4,7 @@
 # Each step is skipped when it is already done, so you can run it again safely. An installed Claude Code is updated.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/theo-henry/zeus-install/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ApolixBV/zeus-install/main/install.sh | bash
 #
 # Environment:
 #   ZEUS_INSTALL_ACCEPT_ANACONDA_LICENSE=yes  accept the Anaconda license without a prompt.
@@ -44,13 +44,13 @@
 # shellcheck disable=SC2218
 set -euo pipefail
 
-ZEUS_REPO="theo-henry/zeus"
+ZEUS_REPO="ApolixBV/zeus"
 ZEUS_DIR="$HOME/Code/zeus"
 ZEUS_OWNER="Theo"
-EDITOR_REPO="theo-henry/zeus-editor"
+EDITOR_REPO="ApolixBV/zeus-editor"
 # Every private repo that Zeus uses. Step 5 checks access to all of them before anything is installed.
 # Add a new repo here only. The workspace is $ZEUS_REPO. The others are the plugin marketplaces.
-ZEUS_REPOS="$ZEUS_REPO $EDITOR_REPO theo-henry/YAML-builder theo-henry/celonis-ocpm theo-henry/celonis-pql"
+ZEUS_REPOS="$ZEUS_REPO $EDITOR_REPO ApolixBV/YAML-builder ApolixBV/celonis-ocpm ApolixBV/celonis-pql"
 EDITOR_PLUGIN="zeus-editor@zeus-editor"
 EDITOR_MARKETPLACE="zeus-editor"
 
@@ -101,7 +101,7 @@ EU_STEP_REPORTED=""
 # App mode (Zeus.app). The skill plugins are installed for the user, like the Zeus Editor plugin in step 10.
 APP_MODE=""
 if [ "${ZEUS_INSTALL_APP:-}" = "1" ]; then APP_MODE=1; fi
-SKILL_PLUGINS="celonis-yaml-builder@yaml-builder:theo-henry/YAML-builder celonis-ocpm@celonis-ocpm:theo-henry/celonis-ocpm celonis-pql@celonis-pql:theo-henry/celonis-pql"
+SKILL_PLUGINS="celonis-yaml-builder@yaml-builder:ApolixBV/YAML-builder celonis-ocpm@celonis-ocpm:ApolixBV/celonis-ocpm celonis-pql@celonis-pql:ApolixBV/celonis-pql"
 # The Zeus app comes from a release of the private zeus repo, so only an account with access can download it.
 # App releases have tags "app-v<version>" (see app/release.sh); other releases of the repo are not used.
 ZEUS_APP_REPO="${ZEUS_APP_REPO:-$ZEUS_REPO}"
@@ -827,7 +827,7 @@ clone_workspace() {
     local remote
     remote="$(git -C "$dir" remote get-url origin 2>/dev/null || true)"
     case "$remote" in
-      *"$ZEUS_REPO"|*"$ZEUS_REPO.git")
+      *"$ZEUS_REPO"|*"$ZEUS_REPO.git"|*theo-henry/zeus|*theo-henry/zeus.git)
         update_workspace "$dir" "$label"
         return
         ;;
@@ -861,18 +861,17 @@ for candidate in "$HOME"/.claude/plugins/cache/*/zeus-editor/*/dist/zeus.mjs; do
   fi
 done
 if [ -z "$newest" ]; then
-  echo "The Zeus Editor plugin is not installed. Run the Zeus install line again (see https://github.com/theo-henry/zeus-install)." >&2
+  echo "The Zeus Editor plugin is not installed. Run the Zeus install line again (see https://github.com/ApolixBV/zeus-install)." >&2
   exit 1
 fi
 exec node "$newest" "$@"
 SHIM
 }
-
+marketplace_listed() { "${@:2}" plugin marketplace list --json </dev/null 2>/dev/null | python3 -c 'import json,sys; sys.exit(not any(m.get("name") == sys.argv[1] for m in json.load(sys.stdin)))' "$1"; }
 # Step editor-plugin - The Zeus Editor plugin, for the current user (all folders).
 # The step repo-access already checked access to the private repo.
-install_editor_plugin() {
-  # Adding a marketplace that exists is safe. The update then fetches the newest version.
-  claude plugin marketplace add "$EDITOR_REPO" --scope user </dev/null >"$LOG_DIR/zeus-editor.log" 2>&1 ||
+install_editor_plugin() {  # Claude Code refuses a known marketplace name from another source, so a known one is kept and only updated.
+  marketplace_listed "$EDITOR_MARKETPLACE" claude || claude plugin marketplace add "$EDITOR_REPO" --scope user </dev/null >"$LOG_DIR/zeus-editor.log" 2>&1 ||
     fail "The Zeus Editor marketplace could not be added." "See the log: $LOG_DIR/zeus-editor.log"
   claude plugin marketplace update "$EDITOR_MARKETPLACE" </dev/null >>"$LOG_DIR/zeus-editor.log" 2>&1 ||
     fail "The Zeus Editor marketplace could not be updated." "See the log: $LOG_DIR/zeus-editor.log"
@@ -1182,7 +1181,7 @@ install_eu_plugins() {
     plugin="${entry%%:*}"
     repo="${entry#*:}"
     marketplace="${plugin#*@}"
-    eu_claude plugin marketplace add "$repo" --scope user >>"$log" 2>&1 ||
+    marketplace_listed "$marketplace" eu_claude || eu_claude plugin marketplace add "$repo" --scope user >>"$log" 2>&1 ||
       fail "The $marketplace marketplace could not be added for EU mode." "See the log: $log"
     eu_claude plugin marketplace update "$marketplace" >>"$log" 2>&1 ||
       fail "The $marketplace marketplace could not be updated for EU mode." "See the log: $log"
@@ -1574,7 +1573,7 @@ install_skill_plugins() {
       continue
     fi
     info "Installing $plugin"
-    claude plugin marketplace add "$repo" --scope user </dev/null >>"$LOG_DIR/skill-plugins.log" 2>&1 ||
+    marketplace_listed "$marketplace" claude || claude plugin marketplace add "$repo" --scope user </dev/null >>"$LOG_DIR/skill-plugins.log" 2>&1 ||
       fail "The $marketplace marketplace could not be added." "See the log: $LOG_DIR/skill-plugins.log"
     claude plugin install "$plugin" --scope user </dev/null >>"$LOG_DIR/skill-plugins.log" 2>&1 ||
       fail "The $plugin plugin could not be installed." "See the log: $LOG_DIR/skill-plugins.log"

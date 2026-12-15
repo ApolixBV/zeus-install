@@ -10,7 +10,7 @@ You must understand what the change does, check the generated code, and test the
 
 ## Report a problem or an idea
 
-Open an issue in [theo-henry/zeus](https://github.com/theo-henry/zeus/issues), the intake repository for all Zeus repositories.
+Open an issue in [ApolixBV/zeus](https://github.com/ApolixBV/zeus/issues), the intake repository for all Zeus repositories.
 The maintainer triages each issue and moves it to the repository that owns it.
 Do not open a pull request to report a problem.
 
@@ -19,7 +19,7 @@ Do not put client data in an issue: no rows, values, screenshots, project names,
 
 ## Workflow
 
-1. Fork this repository and clone the parent repository, `https://github.com/theo-henry/zeus-install.git`.
+1. Fork this repository and clone the parent repository, `https://github.com/ApolixBV/zeus-install.git`.
    Keep `origin` pointed at the parent repository.
 2. Create a feature branch.
    Keep each pull request small and focused on one problem.

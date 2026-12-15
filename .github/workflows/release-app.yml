@@ -33,7 +33,7 @@ jobs:
     outputs:
       released: ${{ steps.release.outcome == 'success' }}
     env:
-      # A fine-grained token: only theo-henry/zeus, Contents read and write. See "Release the Zeus app" in README.md.
+      # A fine-grained token: only ApolixBV/zeus, Contents read and write. See "Release the Zeus app" in README.md.
       GH_TOKEN: ${{ secrets.ZEUS_RELEASE_TOKEN }}
     steps:
       - uses: actions/checkout@v4

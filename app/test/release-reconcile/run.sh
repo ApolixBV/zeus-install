@@ -67,8 +67,8 @@ C5="$(commit README.md 1004000)"
 
 releases_from() { # releases_from <commit>: the newest release (and an older one, a draft, and a pre-release)
   answer "repos/owner/zeus/releases?per_page=100" "[
-    {\"tag_name\":\"app-v0.1.9\",\"draft\":false,\"prerelease\":false,\"body\":\"The Zeus app 0.1.9, built from theo-henry/zeus-install commit $C1.\"},
-    {\"tag_name\":\"app-v0.1.10\",\"draft\":false,\"prerelease\":false,\"body\":\"The Zeus app 0.1.10, built from theo-henry/zeus-install commit $1.\"},
+    {\"tag_name\":\"app-v0.1.9\",\"draft\":false,\"prerelease\":false,\"body\":\"The Zeus app 0.1.9, built from ApolixBV/zeus-install commit $C1.\"},
+    {\"tag_name\":\"app-v0.1.10\",\"draft\":false,\"prerelease\":false,\"body\":\"The Zeus app 0.1.10, built from ApolixBV/zeus-install commit $1.\"},
     {\"tag_name\":\"app-v0.1.11\",\"draft\":true,\"prerelease\":false,\"body\":\"draft, zeus-install commit $C5.\"},
     {\"tag_name\":\"app-v0.2.0\",\"draft\":false,\"prerelease\":true,\"body\":\"pre-release, zeus-install commit $C5.\"}
   ]"

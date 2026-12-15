@@ -2,7 +2,7 @@
 // and settle back, a ring of light that travels from the centre outward, and a faint inner core.
 // It runs on the GPU: the vertex shader moves every point, so a frame costs a few uniform updates.
 //
-// The Zeus app (theo-henry/zeus-install, app/Resources/globe.js) shows the same globe on its loading
+// The Zeus app (ApolixBV/zeus-install, app/Resources/globe.js) shows the same globe on its loading
 // screen and hands over to this one, so keep the two files the same. The one difference: the app loads
 // this file as a plain script, so here createZeusGlobe has no `export`. The turn of the globe comes from
 // the wall clock, so that two globes on one screen show the same side at the same moment.

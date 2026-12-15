@@ -24,7 +24,7 @@ set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$APP_DIR")"
-RELEASE_REPO="${ZEUS_RELEASE_REPO:-theo-henry/zeus}"
+RELEASE_REPO="${ZEUS_RELEASE_REPO:-ApolixBV/zeus}"
 BUNDLE_ID="io.github.theo-henry.zeus"
 TAG_PREFIX="app-v"
 WORK=""
@@ -105,7 +105,7 @@ main() {
   (cd "$out" && shasum -a 256 Zeus.zip >Zeus.zip.sha256)
 
   commit="$(git -C "$REPO_DIR" rev-parse HEAD)"
-  local notes="The Zeus app $version, built from theo-henry/zeus-install commit $commit.
+  local notes="The Zeus app $version, built from ApolixBV/zeus-install commit $commit.
 The installer and the app's self-update use the newest $TAG_PREFIX release."
   if [ -n "${ZEUS_RELEASE_NOTE:-}" ]; then notes="$notes
 $ZEUS_RELEASE_NOTE"; fi

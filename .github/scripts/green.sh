@@ -18,7 +18,7 @@
 # GITHUB_SHA is the tip of main: a pass of an older commit says nothing about the newer commit that failed.
 #
 # Environment:
-#   GITHUB_REPOSITORY   this repo (default theo-henry/zeus-install).
+#   GITHUB_REPOSITORY   this repo (default ApolixBV/zeus-install).
 #   GITHUB_SHA          the commit that was tested.
 #   RUNNER_TEMP         where the key file goes (the key never goes into the checkout).
 #   GREEN_DEPLOY_KEY    the private key of the write deploy key (advance).
@@ -27,7 +27,7 @@
 #   ZEUS_RUN_URL        the URL of this workflow run, for the issue text.
 set -euo pipefail
 
-REPO="${GITHUB_REPOSITORY:-theo-henry/zeus-install}"
+REPO="${GITHUB_REPOSITORY:-ApolixBV/zeus-install}"
 SHA="${GITHUB_SHA:-}"
 LABEL=main-red
 

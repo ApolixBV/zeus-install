@@ -29,7 +29,7 @@
 # issue, or updates it when it is open, and fails.
 #
 # Environment:
-#   GITHUB_REPOSITORY                this repo (default theo-henry/zeus-install).
+#   GITHUB_REPOSITORY                this repo (default ApolixBV/zeus-install).
 #   GH_TOKEN                         a token of this repo: actions write for decide, issues write for report.
 #   GITHUB_EVENT_NAME                the event that started the workflow: only schedule and workflow_dispatch rerun.
 #   ZEUS_RECONCILE_NOW               the current Unix time (for tests).
@@ -38,7 +38,7 @@ set -euo pipefail
 
 # The fields of one line are separated by "|", not by a tab: read joins tabs, so an empty field would be lost.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO="${GITHUB_REPOSITORY:-theo-henry/zeus-install}"
+REPO="${GITHUB_REPOSITORY:-ApolixBV/zeus-install}"
 MAX_ATTEMPTS=3
 ALERT_MINUTES=120
 NOW="${ZEUS_RECONCILE_NOW:-$(date +%s)}"

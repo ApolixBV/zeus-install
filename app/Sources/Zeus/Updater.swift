@@ -23,7 +23,7 @@ enum Updater {
         #if DEBUG
         if let repo = DebugEnvironment.value("ZEUS_APP_REPO"), !repo.isEmpty { return repo }
         #endif
-        return "theo-henry/zeus"
+        return "ApolixBV/zeus"
     }
     /// The check at launch, while the loading screen shows. Without an answer in this time, the app starts its current
     /// version and checks again in the background (`UpdateCenter`).
