@@ -141,10 +141,10 @@ echo "Re-runs with a marketplace known under its old source"
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/claude" <<'EOF'
 #!/bin/bash
-# A stand-in for Claude Code: the marketplace zeus-editor is listed with its old source, and a different source is refused.
+# A stand-in for Claude Code: the marketplace zeus-editor is listed with its old source (JSON as the CLI prints it), and a different source is refused.
 echo "$*" >>"$HOME/claude-calls"
 case "$*" in
-  "plugin marketplace list"*) printf 'Configured marketplaces:\n\n  ❯ zeus-editor\n    Source: GitHub (theo-henry/zeus-editor)\n' ;;
+  "plugin marketplace list"*) printf '[{"name":"claude-plugins-official","source":"github","repo":"anthropics/claude-plugins-official"},{"name":"zeus-editor","source":"github","repo":"theo-henry/zeus-editor"}]\n' ;;
   "plugin marketplace add"*) echo "its source doesn't match" >&2; exit 1 ;;
 esac
 EOF

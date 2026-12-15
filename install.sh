@@ -867,11 +867,11 @@ fi
 exec node "$newest" "$@"
 SHIM
 }
-
+marketplace_listed() { "${@:2}" plugin marketplace list --json </dev/null 2>/dev/null | python3 -c 'import json,sys; sys.exit(not any(m.get("name") == sys.argv[1] for m in json.load(sys.stdin)))' "$1"; }
 # Step editor-plugin - The Zeus Editor plugin, for the current user (all folders).
 # The step repo-access already checked access to the private repo.
 install_editor_plugin() {  # Claude Code refuses a known marketplace name from another source, so a known one is kept and only updated.
-  grep -qxF "  ❯ $EDITOR_MARKETPLACE" <<<"$(claude plugin marketplace list </dev/null 2>/dev/null)" || claude plugin marketplace add "$EDITOR_REPO" --scope user </dev/null >"$LOG_DIR/zeus-editor.log" 2>&1 ||
+  marketplace_listed "$EDITOR_MARKETPLACE" claude || claude plugin marketplace add "$EDITOR_REPO" --scope user </dev/null >"$LOG_DIR/zeus-editor.log" 2>&1 ||
     fail "The Zeus Editor marketplace could not be added." "See the log: $LOG_DIR/zeus-editor.log"
   claude plugin marketplace update "$EDITOR_MARKETPLACE" </dev/null >>"$LOG_DIR/zeus-editor.log" 2>&1 ||
     fail "The Zeus Editor marketplace could not be updated." "See the log: $LOG_DIR/zeus-editor.log"
@@ -1181,7 +1181,7 @@ install_eu_plugins() {
     plugin="${entry%%:*}"
     repo="${entry#*:}"
     marketplace="${plugin#*@}"
-    grep -qxF "  ❯ $marketplace" <<<"$(eu_claude plugin marketplace list 2>/dev/null)" || eu_claude plugin marketplace add "$repo" --scope user >>"$log" 2>&1 ||
+    marketplace_listed "$marketplace" eu_claude || eu_claude plugin marketplace add "$repo" --scope user >>"$log" 2>&1 ||
       fail "The $marketplace marketplace could not be added for EU mode." "See the log: $log"
     eu_claude plugin marketplace update "$marketplace" >>"$log" 2>&1 ||
       fail "The $marketplace marketplace could not be updated for EU mode." "See the log: $log"
@@ -1573,7 +1573,7 @@ install_skill_plugins() {
       continue
     fi
     info "Installing $plugin"
-    grep -qxF "  ❯ $marketplace" <<<"$(claude plugin marketplace list </dev/null 2>/dev/null)" || claude plugin marketplace add "$repo" --scope user </dev/null >>"$LOG_DIR/skill-plugins.log" 2>&1 ||
+    marketplace_listed "$marketplace" claude || claude plugin marketplace add "$repo" --scope user </dev/null >>"$LOG_DIR/skill-plugins.log" 2>&1 ||
       fail "The $marketplace marketplace could not be added." "See the log: $LOG_DIR/skill-plugins.log"
     claude plugin install "$plugin" --scope user </dev/null >>"$LOG_DIR/skill-plugins.log" 2>&1 ||
       fail "The $plugin plugin could not be installed." "See the log: $LOG_DIR/skill-plugins.log"
