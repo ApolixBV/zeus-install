@@ -597,7 +597,7 @@ downloads, conda, gh, npm, claude, and a `zeus` that serves a simple chat page. 
 real home folder, Claude Code, GitHub login, and app settings are not used (the app settings are restored).
 The paste checks use the pasteboard, then put back what the user had on it.
 It presses the app's buttons through the debug test actions and checks the trace.
-Without an option it runs items 1 and 2; `--features` runs items 3 to 5 on an installed Mac.
+Without an option it runs items 1 and 2; `--features` runs items 3 and 4 on an installed Mac and the setup failures of item 5 on a new Mac.
 
 1. A new Mac: the check finds 14 steps to do; all 16 steps run (with the three EU steps: the Google Cloud CLI; the EU plugins, which with isolation wait without an open EU vault and write nothing in `~/.zeus/eu`, and with `ZEUS_INSTALL_TEST_EU_VAULT_OPEN` install, trust `~/Code/zeus`, and change no shell profile; and the Google sign-in with the EU quota project), with the Anaconda license, the GitHub
    one-time code, the Claude login, and the Google sign-in question answered in the app; the access check gets the token in files, never on a command line; Start Zeus opens the chat page from `~/Code/zeus`

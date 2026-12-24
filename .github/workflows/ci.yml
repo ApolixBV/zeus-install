@@ -83,7 +83,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: app/test/run-all.sh full ${{ matrix.group }}
 
-  # The one result of the tests, under the name that .github/scripts/green.sh and release-reconcile.sh read: it passes only
+  # The one result of the tests, under the name that .github/scripts/green.sh reads: it passes only
   # when every test job passed. The jobs below need "test" itself, which keeps a cancelled run apart from a failed one.
   tests:
     name: Tests

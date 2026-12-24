@@ -104,8 +104,8 @@ SUITES=(
   "update button|600|full|3|update|button"
   # The integrations broker in the debug app, with the Atlassian stand-in and the stub launcher (builds the development app).
   "integrations e2e|900|full|4|integrations|e2e"
-  # The two halves of the sim: the setup and the chat window, then the features of an installed Mac. As one part, they
-  # took 8 to 11 minutes on a busy Mac (load average 45 to 50).
+  # The two halves of the sim: the setup and the chat window, then the chat window features of an installed Mac and the
+  # setup failures on a new Mac. As one part, they took 8 to 11 minutes on a busy Mac (load average 45 to 50).
   "sim|900|full|3|sim"
   "sim features|900|full|1|sim|--features"
   "sim eu|600|full|3|sim|--eu"

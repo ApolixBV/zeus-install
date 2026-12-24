@@ -90,7 +90,7 @@ run() { # run <id> <status> <conclusion> <attempt> <event> <created> [branch]
 }
 tests_job_of() { # tests_job_of <run id> <job id> <conclusion> <runner>
   answer "repos/owner/zeus-install/actions/runs/$1/jobs?per_page=100" "{\"jobs\":[
-    {\"id\":$2,\"name\":\"Tests\",\"conclusion\":\"$3\",\"runner_name\":\"$4\"},
+    {\"id\":$2,\"name\":\"Test group 1\",\"conclusion\":\"$3\",\"runner_name\":\"$4\"},
     {\"id\":$(($2 + 1)),\"name\":\"Release the app / Release\",\"conclusion\":\"skipped\",\"runner_name\":\"\"}]}"
 }
 

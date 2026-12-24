@@ -67,15 +67,11 @@ newest_ci_run() {
     | [.id, .status, (.conclusion // ""), .run_attempt, .html_url] | map(tostring) | join("|")'
 }
 
-# Prints "id|conclusion|runner" of each job that ran tests in the newest attempt of run $1: the "Test group" jobs, or in a
-# run from before the groups the "Tests" job. The "Tests" job of a grouped run only sums up its groups and runs on
-# another runner, so it says nothing about why a group did not pass.
-# shellcheck disable=SC2016 # $groups is a jq variable.
+# Prints "id|conclusion|runner" of each "Test group" job in the newest attempt of run $1. The "Tests" job only sums up the
+# groups and runs on another runner, so it says nothing about why a group did not pass.
 test_jobs() {
   gh api "repos/$REPO/actions/runs/$1/jobs?per_page=100" --jq '
-    ([.jobs[] | select(.name | startswith("Test group "))]) as $groups
-    | (if ($groups | length) > 0 then $groups else [.jobs[] | select(.name == "Tests")] end)
-    | .[] | [.id, (.conclusion // ""), (.runner_name // "")] | map(tostring) | join("|")'
+    .jobs[] | select(.name | startswith("Test group ")) | [.id, (.conclusion // ""), (.runner_name // "")] | map(tostring) | join("|")'
 }
 
 # Succeeds when GitHub cancelled job $1 because it found no runner for it.

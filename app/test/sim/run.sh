@@ -9,8 +9,9 @@
 # Usage: app/test/sim/run.sh [--features | --eu | --eu-simple | --vault | --signin | --quit | --integrations | --share]
 # [screenshot-folder]
 # With a folder, it saves a screenshot of each app window state there (the app's windows only).
-# Without an option it runs the setup on a new Mac and the chat window (scenarios 1 to 2b). --features runs on an
-# installed Mac what else the chat window does (scenarios 3 to 5b: dictation, shortcuts, automations, setup failures).
+# Without an option it runs the setup on a new Mac and the chat window (scenarios 1 to 2b). --features runs what else the
+# chat window does on an installed Mac (scenarios 3 to 4b: dictation, shortcuts, automations) and the setup failures on a
+# new Mac (scenarios 5 and 5b).
 # --eu runs only the EU mode scenario with isolation (the EU vault), --eu-simple only the simple EU scenario (no
 # isolation), --vault only the EU vault and Standard read block scenario, --signin only the Google sign-in step of
 # the setup, --quit only the quit question whose window closes, and --integrations only the page bridge and the native
