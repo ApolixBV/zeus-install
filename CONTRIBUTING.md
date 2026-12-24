@@ -81,8 +81,9 @@ app/test/run-all.sh
 
 The full tier adds the suites that start real test app copies behind your other windows: automations, release build, self-update, upgrades, the integrations app test, and the app on a simulated new Mac.
 GitHub and installer downloads are simulated, and the tests use temporary home folders.
-Allow about 25-30 minutes on a busy Mac. CI runs it on `main` after each merge; you need it locally only for a change that touches the app-launching suites.
-A new test folder needs a row in `app/test/run-all.sh` with its tier: `fast` for a script-level suite, `full` for one that starts the app.
+Allow about 25-30 minutes on a busy Mac. CI runs it on `main` after each merge, as five jobs at once, one for each group of the script (`app/test/run-all.sh full 1` to `full 5`); you need it locally only for a change that touches the app-launching suites.
+A new test folder needs a row in `app/test/run-all.sh` with its tier (`fast` for a script-level suite, `full` for one that starts the app) and its group.
+Put it in the group with the least time.
 
 Lint the shell scripts and the Swift app, and check the file lengths:
 
@@ -135,8 +136,8 @@ Fix failing tests and review findings before asking for merge.
 
 Each pull request runs three checks:
 
-- `Lint`: `.github/scripts/lint.sh` on a macOS runner.
-- `Tests`: `app/test/run-all.sh fast` and, when `app/` changed, a debug `swift build`, on a macOS runner.
+- `Lint`: `.github/scripts/lint.sh` on a Linux runner.
+- `Tests`: passes when `Test group fast` passes, which runs `app/test/run-all.sh fast` and, when `app/` changed, a debug `swift build`, on a macOS runner.
 - `PR must be raised via no-mistakes`: the pull request body must have a completed no-mistakes attestation for the current head commit.
   Keep that attestation in the body when you edit the description.
 

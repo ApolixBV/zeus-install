@@ -14,7 +14,7 @@
 #   none       The app did not change since the newest app release.
 #   wait       The CI run of HEAD is not complete. Its release job releases when the tests pass.
 #   release    The tests of HEAD passed, but the app is not released. The workflow then runs the release job.
-#   rerun      GitHub found no runner for the tests of HEAD (the job is cancelled and has no runner). The script starts
+#   rerun      GitHub found no runner for tests of HEAD (the test jobs that did not pass are cancelled and have no runner). The script starts
 #              the failed and cancelled jobs of the run again, until the run has MAX_ATTEMPTS (3) attempts. Only a
 #              scheduled start or a start by hand does this, so that the attempts stay about 30 minutes apart. A start
 #              by workflow_run gives wait.
@@ -67,11 +67,15 @@ newest_ci_run() {
     | [.id, .status, (.conclusion // ""), .run_attempt, .html_url] | map(tostring) | join("|")'
 }
 
-# Prints "id|conclusion|runner" of the Tests job in the newest attempt of run $1, or nothing.
-tests_job() {
+# Prints "id|conclusion|runner" of each job that ran tests in the newest attempt of run $1: the "Test group" jobs, or in a
+# run from before the groups the "Tests" job. The "Tests" job of a grouped run only sums up its groups and runs on
+# another runner, so it says nothing about why a group did not pass.
+# shellcheck disable=SC2016 # $groups is a jq variable.
+test_jobs() {
   gh api "repos/$REPO/actions/runs/$1/jobs?per_page=100" --jq '
-    [.jobs[] | select(.name == "Tests")] | last // empty
-    | [.id, (.conclusion // ""), (.runner_name // "")] | map(tostring) | join("|")'
+    ([.jobs[] | select(.name | startswith("Test group "))]) as $groups
+    | (if ($groups | length) > 0 then $groups else [.jobs[] | select(.name == "Tests")] end)
+    | .[] | [.id, (.conclusion // ""), (.runner_name // "")] | map(tostring) | join("|")'
 }
 
 # Succeeds when GitHub cancelled job $1 because it found no runner for it.
@@ -108,14 +112,22 @@ decide() {
         action="wait"
         reason="The CI run of main is $status. Its release job releases the app when the tests pass."
       else
-        local job job_id job_conclusion runner
-        job="$(tests_job "$id")"
-        IFS='|' read -r job_id job_conclusion runner <<<"$job"
-        if [ "$job_conclusion" = success ]; then
+        local jobs job_id job_conclusion runner passed=0 lost=0 failed=""
+        jobs="$(test_jobs "$id")"
+        while IFS='|' read -r job_id job_conclusion runner; do
+          if [ -z "$job_id" ]; then continue; fi
+          if [ "$job_conclusion" = success ]; then
+            passed=$((passed + 1))
+          elif [ "$job_conclusion" = cancelled ] && { [ -z "$runner" ] || no_runner_annotation "$job_id"; }; then
+            lost=$((lost + 1))
+          else
+            failed="${job_conclusion:-no conclusion}"
+          fi
+        done <<<"$jobs"
+        if [ -z "$failed" ] && [ "$lost" -eq 0 ] && [ "$passed" -gt 0 ]; then
           action="release"
           reason="The tests of main passed, but the app is not released (the CI run is $conclusion)."
-        elif [ -n "$job_id" ] && [ "$job_conclusion" = cancelled ] &&
-          { [ -z "$runner" ] || no_runner_annotation "$job_id"; }; then
+        elif [ -z "$failed" ] && [ "$lost" -gt 0 ]; then
           if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
             action="blocked"
             reason="GitHub found no runner for the tests of main in $attempt attempts. Start CI on main by hand."
@@ -129,7 +141,7 @@ decide() {
           fi
         else
           action="blocked"
-          reason="The tests of main did not pass (${job_conclusion:-no Tests job}). A failed test is not started again by itself: fix it, or start CI on main by hand."
+          reason="The tests of main did not pass (${failed:-no test job}). A failed test is not started again by itself: fix it, or start CI on main by hand."
         fi
       fi
     fi

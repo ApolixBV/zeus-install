@@ -1,5 +1,6 @@
 # Made with `no-mistakes ci-workflow` from .no-mistakes.yaml, then changed for this repo:
 # the tests build a Swift app and use macOS tools (codesign, ditto, defaults), so they run on macOS.
+# The lint needs only shellcheck and the Swift toolchain, so it runs on Linux.
 name: CI
 
 on:
@@ -20,32 +21,35 @@ concurrency:
 jobs:
   lint:
     name: Lint
-    # Same runner choice as the tests: swift-format comes with the Swift toolchain of the Mac.
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"macos-latest"') }}
+    # Linux, not macOS: on main the five test jobs take all the macOS jobs that the Free plan runs at once.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       # A fixed version, so that the lint gives the same answer here and on a Mac that has this version (a newer
-      # shellcheck adds checks, for example SC2337, and would fail code that passes today). The checksums are the ones of the release files.
+      # shellcheck adds checks, for example SC2337, and would fail code that passes today). The checksum is the one of the release file.
       - name: Install shellcheck 0.10.0
         run: |
           version=v0.10.0
-          case "$(uname -m)" in
-            arm64) arch=aarch64; sha=bbd2f14826328eee7679da7221f2bc3afb011f6a928b848c80c321f6046ddf81 ;;
-            *) arch=x86_64; sha=ef27684f23279d112d8ad84e0823642e43f838993bbb8c0963db9b58a90464c2 ;;
-          esac
-          file="shellcheck-$version.darwin.$arch.tar.xz"
+          file="shellcheck-$version.linux.x86_64.tar.xz"
           curl -fsSL -o "$RUNNER_TEMP/$file" "https://github.com/koalaman/shellcheck/releases/download/$version/$file"
-          echo "$sha  $RUNNER_TEMP/$file" | shasum -a 256 -c -
+          echo "6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87  $RUNNER_TEMP/$file" | sha256sum -c -
           tar -xf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/shellcheck-$version" >> "$GITHUB_PATH"
 
       - name: Lint
         run: .github/scripts/lint.sh
 
+  # A pull request runs one job, the fast tier. A push to main and a manual run run the full tier, one job per group of
+  # app/test/run-all.sh. Five is the most macOS jobs that the Free plan runs at once.
   test:
-    name: Tests
+    name: Test group ${{ matrix.group }}
+    strategy:
+      # A failed group does not stop the others: the run shows each failure, and a lost runner stays apart from a failure.
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(github.event_name == 'pull_request' && '["fast"]' || '[1,2,3,4,5]') }}
     # The repository variable CI_RUNS_ON picks the runner and must hold JSON. Unset, every PR (forks included)
     # runs on the GitHub-hosted macOS runner. When the Actions minute limit gets close, the maintainer sets it to
     # ["self-hosted","mac-local"] to run on the self-hosted Mac; fork PRs then run there too.
@@ -58,7 +62,7 @@ jobs:
           fetch-depth: 0
 
       # A pull request runs the fast tier (the script-level suites, about 90 s) and a debug build when app/ changed.
-      # A push to main and a manual run run the full tier, which also starts real app copies.
+      # The full tier also starts real app copies.
       # The fast tier is the same command as commands.test in .no-mistakes.yaml.
       - name: Test (fast tier)
         if: github.event_name == 'pull_request'
@@ -77,7 +81,23 @@ jobs:
 
       - name: Test (full tier)
         if: github.event_name != 'pull_request'
-        run: app/test/run-all.sh full
+        run: app/test/run-all.sh full ${{ matrix.group }}
+
+  # The one result of the tests, under the name that .github/scripts/green.sh and release-reconcile.sh read: it passes only
+  # when every test job passed. The jobs below need "test" itself, which keeps a cancelled run apart from a failed one.
+  tests:
+    name: Tests
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every test job passed
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "test jobs: $RESULT"
+          [ "$RESULT" = success ]
 
   release:
     name: Release the app

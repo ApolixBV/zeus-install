@@ -458,7 +458,7 @@ app/test/automations/run.sh
 It tests the automations in two parts.
 The unit part (`Sources/Zeus/AutomationSchedule.swift`) checks the rules file, the planned times with time zones and summer time, the catch-up of times missed while the Mac was off, edits, pauses, intervals, and the run IDs.
 The end-to-end part builds the debug app and runs its LaunchAgent tick (`Zeus --automations-tick`) against a temporary home folder with a fake `zeus run`: a tick without automations that makes no file, the catch-up after days off, the run records and arguments, the exit codes, the banners, the timeout, an interrupted run, no network, the lock, the retention, a broken rules file, pause and delete, an EU rule, and the LaunchAgent file (`ZEUS_APP_TEST_LAUNCHCTL=trace`: no real `launchctl`).
-`app/test/sim/run.sh` (Scenario 4b) tests the page bridge, **Run now**, the run events, the banner, **Continue in a new chat**, and the banner click in the real app.
+`app/test/sim/run.sh --features` (Scenario 4b) tests the page bridge, **Run now**, the run events, the banner, **Continue in a new chat**, and the banner click in the real app.
 
 ## Test the integrations
 
@@ -581,7 +581,8 @@ A Mac with its own folders, a writable npm folder, or a finished login takes the
 ## Test on a simulated new Mac
 
 ```bash
-app/test/sim/run.sh [screenshot-folder]
+app/test/sim/run.sh [screenshot-folder]   # setup on a new Mac and the chat window
+app/test/sim/run.sh --features [screenshot-folder]   # dictation, shortcuts, automations and setup failures only
 app/test/sim/run.sh --eu [screenshot-folder]   # EU mode only
 app/test/sim/run.sh --vault [screenshot-folder]   # EU vault and Standard read block only
 app/test/sim/run.sh --signin [screenshot-folder]   # Google sign-in step of the setup only
@@ -595,7 +596,8 @@ simulated tools first on `PATH` (`app/test/sim/stubs` and `payload`): xcode-sele
 downloads, conda, gh, npm, claude, and a `zeus` that serves a simple chat page. Nothing is downloaded, and the
 real home folder, Claude Code, GitHub login, and app settings are not used (the app settings are restored).
 The paste checks use the pasteboard, then put back what the user had on it.
-It presses the app's buttons through the debug test actions and checks the trace:
+It presses the app's buttons through the debug test actions and checks the trace.
+Without an option it runs items 1 and 2; `--features` runs items 3 to 5 on an installed Mac.
 
 1. A new Mac: the check finds 14 steps to do; all 16 steps run (with the three EU steps: the Google Cloud CLI; the EU plugins, which with isolation wait without an open EU vault and write nothing in `~/.zeus/eu`, and with `ZEUS_INSTALL_TEST_EU_VAULT_OPEN` install, trust `~/Code/zeus`, and change no shell profile; and the Google sign-in with the EU quota project), with the Anaconda license, the GitHub
    one-time code, the Claude login, and the Google sign-in question answered in the app; the access check gets the token in files, never on a command line; Start Zeus opens the chat page from `~/Code/zeus`

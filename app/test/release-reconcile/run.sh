@@ -209,6 +209,38 @@ tests_job_of 7 70 success "GitHub Actions 1"
 OUT="$(cd "$GIT" && GITHUB_OUTPUT="$WORK/output" ZEUS_RECONCILE_NOW=1010000 "$SCRIPTS/release-reconcile.sh" decide 2>&1)"
 check "with GITHUB_OUTPUT, the outputs go to that file" 'grep -qx "action=release" "$WORK/output" && ! printf "%s\n" "$OUT" | grep -q "^action="'
 
+# The ask: the release waits for every test group. A run of the grouped CI has five "Test group" jobs and the "Tests" job
+# that sums them up.
+# groups_of <run id> <conclusion and runner of group 5> [conclusion of group 2]
+groups_of() {
+  local run="$1" fifth="$2" second="${3:-success}" tests=failure
+  [ "${fifth%%:*}" != success ] || [ "$second" != success ] || tests=success
+  answer "repos/owner/zeus-install/actions/runs/$run/jobs?per_page=100" "{\"jobs\":[
+    {\"id\":71,\"name\":\"Test group 1\",\"conclusion\":\"success\",\"runner_name\":\"GitHub Actions 1\"},
+    {\"id\":72,\"name\":\"Test group 2\",\"conclusion\":\"$second\",\"runner_name\":\"GitHub Actions 2\"},
+    {\"id\":73,\"name\":\"Test group 3\",\"conclusion\":\"success\",\"runner_name\":\"GitHub Actions 3\"},
+    {\"id\":74,\"name\":\"Test group 4\",\"conclusion\":\"success\",\"runner_name\":\"GitHub Actions 4\"},
+    {\"id\":75,\"name\":\"Test group 5\",\"conclusion\":\"${fifth%%:*}\",\"runner_name\":\"${fifth#*:}\"},
+    {\"id\":76,\"name\":\"Tests\",\"conclusion\":\"$tests\",\"runner_name\":\"GitHub Actions 6\"}]}"
+}
+grouped() { # grouped <conclusion:runner of group 5> [conclusion of group 2]
+  reset_fake
+  releases_from "$C2"
+  runs_of "$C5" "[$(run 7 completed '"failure"' 1 push 2026-01-01T00:00:00Z)]"
+  groups_of 7 "$@"
+  OUT="$(decide)"
+}
+grouped "success:GitHub Actions 5"
+check "every test group passed: release" '[ "$(value action)" = release ] && [ ! -s "$FAKE/calls" ]'
+grouped "failure:GitHub Actions 5"
+check "one test group failed, the others passed: blocked" '[ "$(value action)" = blocked ] && [ ! -s "$FAKE/calls" ]'
+grouped "cancelled:"
+check "one test group had no runner, the others passed: the run is started again" '[ "$(value action)" = rerun ] && grep -qx "gh run rerun 7 --failed -R owner/zeus-install" "$FAKE/calls"'
+grouped "cancelled:" failure
+check "one group failed and one had no runner: blocked, not started again" '[ "$(value action)" = blocked ] && [ ! -s "$FAKE/calls" ]'
+grouped "cancelled:GitHub Actions 5"
+check "one group was cancelled on a runner (time limit): blocked" '[ "$(value action)" = blocked ] && [ ! -s "$FAKE/calls" ]'
+
 echo "report"
 report() { # report <action> <behind minutes> [released]
   (cd "$GIT" && ACTION="$1" BEHIND_MINUTES="$2" RELEASED="${3:-}" REASON="The tests of main did not pass (failure)." \

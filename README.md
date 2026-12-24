@@ -323,6 +323,7 @@ It uses a write deploy key kept as the Actions secret `GREEN_DEPLOY_KEY`; it nev
 When the tests of `main` fail, one issue with the label `main-red` opens (or gets a comment), and it closes when the tests pass at the tip of `main`. A failure is ignored when a later commit of `main` already has a passing `Tests` job.
 Protect `green` with a ruleset that blocks deletion and force pushes; the job only fast-forwards, so it passes the rule.
 Pull requests run the fast test tier; pushes to `main` run the full tier.
+The full tier runs as five macOS jobs, `Test group 1` to `Test group 5` (the groups of `app/test/run-all.sh`); the job `Tests` passes only when all five pass, and the release, `green`, and the `main-red` issue wait for all five.
 
 CI makes a release by itself.
 Each push to `main` runs the tests, and then the `release` job of `.github/workflows/ci.yml` finds the commit of the newest app release (in its notes).
@@ -341,7 +342,7 @@ You can also start the check by hand in Actions.
 When `main` has app changes after the newest app release, it looks at the newest CI run of the `main` commit:
 
 - The tests passed, but no release was made: it runs the release job.
-- GitHub found no runner for the tests (the job is cancelled and has no runner): it starts the failed and cancelled jobs of the run again, until the run has 3 attempts.
+- GitHub found no runner for the tests (each test job that did not pass is cancelled and has no runner): it starts the failed and cancelled jobs of the run again, until the run has 3 attempts.
   Only the schedule and a start by hand do this, so that the attempts stay about 30 minutes apart.
 - GitHub lost the run: it starts CI on `main`.
 - The run is not complete: it waits, and the release job of the run releases.
