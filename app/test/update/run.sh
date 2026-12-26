@@ -480,8 +480,8 @@ if wants app; then
   app_case rollback 1.0.0
   releases "$STATE" "app-v1.1.0:false:false"
   publish "$STATE" app-v1.1.0 1.1.0
-  launch ZEUS_APP_TEST_NO_CONFIRM=1
-  check "when the new copy does not confirm, the old copy is put back" 'wait_for "update: rolled back to 1.0.0" 120'
+  launch ZEUS_APP_TEST_NO_CONFIRM=1 ZEUS_APP_TEST_CONFIRM_WAIT=10
+  check "when the new copy runs but does not confirm, the old copy is put back" 'wait_for "update: rolled back to 1.0.0" 120 && grep -q "update: not confirmed (test)" "$TRACE"'
   check "the app in Applications is version 1.0.0 again" \
     '[ "$(app_version "$APPS/Zeus.app")" = 1.0.0 ] && codesign --verify --strict "$APPS/Zeus.app"'
   check "a late start of the new copy quits at once and does not update again" 'late_copy_quits'
@@ -680,9 +680,9 @@ if wants upgrade; then
   publish "$STATE" app-v1.1.0 1.1.0
   BEFORE="$(user_data)"
   INODE="$(app_inode)"
-  echo "  (the new app starts but does not confirm; the install line waits 60 s)"
+  echo "  (the new app starts but does not confirm; the install line waits 15 s)"
   check "when the new app runs but does not confirm its start, the install line stops with an error" \
-    '! install_line ZEUS_APP_NO_UPDATE=1 ZEUS_APP_TEST_NO_CONFIRM=1'
+    '! install_line ZEUS_APP_NO_UPDATE=1 ZEUS_APP_TEST_NO_CONFIRM=1 ZEUS_INSTALL_APP_START_TIMEOUT=15'
   check "the new app started without a confirmation" 'grep -q "launched: version=1.1.0" "$TRACE" && grep -q "update: not confirmed (test)" "$TRACE"'
   check "it says that the old app is back" 'grep -q "The Zeus app 1.1.0 did not start, so your Zeus app 1.0.0 is back." "$OUT"'
   check "the app in Applications is the old app again (version 1.0.0, same bundle, valid signature)" \

@@ -42,6 +42,13 @@ protocol IntegrationHTTPClient {
 }
 
 final class URLSessionHTTPClient: NSObject, IntegrationHTTPClient, URLSessionTaskDelegate {
+    /// Seconds that cap the timeout of every request, or nil: tests only.
+    private let limit: TimeInterval?
+
+    init(limit: TimeInterval? = nil) {
+        self.limit = limit
+    }
+
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
@@ -57,6 +64,7 @@ final class URLSessionHTTPClient: NSObject, IntegrationHTTPClient, URLSessionTas
 
     func send(_ request: URLRequest, timeout: TimeInterval, cancel: HTTPCancel?) throws -> HTTPAnswer {
         var request = request
+        let timeout = min(timeout, limit ?? timeout)
         request.timeoutInterval = timeout
         request.httpShouldHandleCookies = false
         let done = DispatchSemaphore(value: 0)

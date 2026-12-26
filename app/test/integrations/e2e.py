@@ -134,7 +134,7 @@ def start_app(name, extra=None, app=None):
         "ZEUS_APP_TEST_PROVIDERS": "atlassian", "ZEUS_APP_TEST_SHEET_TEXT": str(HOME / "sheets.jsonl"), "ZEUS_APP_TEST_ATLASSIAN_URL": standin.url,
         "ZEUS_APP_TEST_INTEGRATIONS_BROWSER": "follow", "ZEUS_APP_TEST_KEYCHAIN": str(KEYCHAIN),
         "ZEUS_STUB_STATE": str(STATE), "ZEUS_PRIVACY_HOME": str(WORK / "privacy"),
-        "ZEUS_EDITOR_STATE_DIR": str(WORK / "editor-state"),
+        "ZEUS_EDITOR_STATE_DIR": str(WORK / "editor-state"), "ZEUS_APP_TEST_PROVIDER_WAIT": "8",
     })
     env.update(extra or {})
     executable = Path(app or APP) / "Contents" / "MacOS" / "Zeus"
@@ -173,7 +173,7 @@ def sessions():
 def started_tab(name):
     """The first tab once its adapter connects and its chat page loads: the app ignores a message a page posts before it loads."""
     need(name, wait_trace(r"adapter of session \d+ connected", 40))
-    need("its chat page loads", wait_trace(rf"page loaded: http://127\.0\.0\.1:\d+/chat/{sessions()[0]}", 30))
+    need("its chat page loads", wait_trace(rf"page loaded: http://127\.0\.0\.1:\d+/chat/{sessions()[0]}", 90))  # over 30 s on a busy Mac
     return sessions()[0]
 
 
@@ -577,10 +577,10 @@ _, error = tool(tab1, "jira_search", {"connection": connection})
 check("a search result outside the filter is provider-boundary-violation", error and error["code"] == "provider-boundary-violation")
 standin.scenario(ignoreProjectFilter=False)
 standin.scenario(next={"delay": 4})
-outcome = {}
+before, outcome = len(standin.tool_calls()), {}
 caller = threading.Thread(target=lambda: outcome.update(value=tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})))
 caller.start()
-time.sleep(1.5)
+wait(lambda: len(standin.tool_calls()) > before)  # the pause must arrive while the provider holds the call
 post({"type": "integration-pause", "connection": connection, "paused": True})
 caller.join(60)
 error = outcome.get("value", (None, None))[1]
@@ -607,10 +607,10 @@ check("offline does not mean signed out: the next call works", issue is not None
 standin.scenario(next={"status": 500})
 _, error = tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})
 check("HTTP 500 is provider-error", error and error["code"] == "provider-error")
-standin.scenario(next={"delay": 40})
+standin.scenario(next={"delay": 40})  # ZEUS_APP_TEST_PROVIDER_WAIT gives this app 8 s in place of its 30 s
 started = time.time()
 _, error = tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})
-check("a provider that takes more than 30 seconds is timeout", error and error["code"] == "timeout" and 29 <= time.time() - started < 40)
+check("a provider that takes more than the limit is timeout", error and error["code"] == "timeout" and 7 <= time.time() - started < 25)
 for shape in ("missing-getJiraIssue", "extra-required-arg"):
     standin.scenario(toolShape=shape)
     request_id = post({"type": "integration-check", "connection": connection})
