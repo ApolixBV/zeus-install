@@ -17,6 +17,7 @@
 #                                             installer opens (for tests). ZEUS_APP_TEST_BACKGROUND=1 opens it behind
 #                                             the other apps.
 #   ZEUS_INSTALL_CLAUDE_UPDATE_TIMEOUT=300    stops the update of an installed Claude Code after this many seconds.
+#   ZEUS_INSTALL_APP_START_TIMEOUT=60         whole seconds that an updated app has to confirm its start (for tests).
 #   ZEUS_INSTALL_TEST_EU_VAULT_OPEN=1         treats ~/.zeus/eu as the open EU vault, also when no vault is mounted
 #                                             there (for tests).
 #   ZEUS_INSTALL_APP=1                        app mode, used by Zeus.app. It adds two steps (the Zeus skill plugins and
@@ -1953,8 +1954,7 @@ finish_zeus_app_update() {
   APP_BACKUP=""
 }
 
-# Waits up to 60 s (tests: ZEUS_INSTALL_APP_START_TIMEOUT, in whole seconds) for the new app to confirm its start in
-# update.json. Returns 1 when the new app stopped, or when no copy of it runs 10 s after the open.
+# Waits for the confirmed start in update.json. Returns 1 when the app stopped, has no copy after 10 s, or is too late.
 wait_for_zeus_app_start() {
   local waited=0 new_pid polls=$((${ZEUS_INSTALL_APP_START_TIMEOUT:-60} * 2))
   while [ "$waited" -lt "$polls" ]; do
