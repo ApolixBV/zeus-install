@@ -324,7 +324,7 @@ With it, `ZEUS_APP_TEST_BANNER_PERMISSION=granted|denied|not-determined` gives t
 `ZEUS_APP_TEST_PROVIDERS=atlassian` turns on the Atlassian provider of the integrations, which release builds do not offer yet.
 `ZEUS_APP_TEST_PROVIDERS=microsoft`, `ZEUS_APP_TEST_MICROSOFT_URL` and `ZEUS_APP_TEST_MICROSOFT_CLIENT_ID` turn on Microsoft 365 with a stand-in (`app/test/integrations/microsoft-standin.py`).
 `ZEUS_APP_TEST_ATLASSIAN_URL=http://127.0.0.1:<port>` replaces the Atlassian endpoint and its pinned hosts with a stand-in (`app/test/integrations/atlassian-standin.py`).
-`ZEUS_APP_TEST_PROVIDER_WAIT=<seconds>` replaces the 30 s that an Atlassian call may take.
+`ZEUS_APP_TEST_PROVIDER_WAIT=<seconds>` caps the time that each provider and sign-in request of the integrations may take.
 `ZEUS_APP_TEST_INTEGRATIONS_BROWSER=follow` makes the app follow the sign-in URL itself instead of opening the browser.
 `ZEUS_APP_DEFAULTS_SUITE=<domain>` makes the app read and write its settings (`setupDone`, `showMenuBar`, the dictation settings, and the notification settings) in that defaults domain instead of `io.github.theo-henry.zeus`.
 `ZEUS_APP_TEST_BACKGROUND=1` makes the app never come to the front: it does not activate and puts its windows behind the windows of other apps.
@@ -522,7 +522,8 @@ Each app case stops all its app copies and fails after `ZEUS_UPDATE_TEST_CASE_LI
    puts the newest release in its place, and opens it; the new app confirms its start in `update.json`, as after a self-update,
    and the old copy is then removed. Every user data file except `update.json` and `update.lock` stays byte-identical.
    With the newest app installed, it downloads nothing and opens the app;
-   when the new app stops at once, or runs but does not confirm within 60 s, it puts the same old app bundle back and opens it.
+   when the new app stops at once, or runs but does not confirm in time, it puts the same old app bundle back and opens it
+   (the test cuts the installer's 60 s to 15 s with `ZEUS_INSTALL_APP_START_TIMEOUT`).
 5. `settings`: with a simulated `zeus` (`app/test/sim/payload/zeus.mjs`, with a launch record and a control socket), a chat page asks
    **Check for updates**: no update, then a new release with its notes (not drafts), and no answer from GitHub.
    **Update now** with three tabs (a project with a tab name, unsent text, and a busy turn with an open terminal and unsent terminal text)

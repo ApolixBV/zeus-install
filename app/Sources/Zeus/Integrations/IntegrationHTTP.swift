@@ -42,6 +42,13 @@ protocol IntegrationHTTPClient {
 }
 
 final class URLSessionHTTPClient: NSObject, IntegrationHTTPClient, URLSessionTaskDelegate {
+    /// Seconds that cap the timeout of every request, or nil: tests only.
+    private let limit: TimeInterval?
+
+    init(limit: TimeInterval? = nil) {
+        self.limit = limit
+    }
+
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
@@ -57,6 +64,7 @@ final class URLSessionHTTPClient: NSObject, IntegrationHTTPClient, URLSessionTas
 
     func send(_ request: URLRequest, timeout: TimeInterval, cancel: HTTPCancel?) throws -> HTTPAnswer {
         var request = request
+        let timeout = min(timeout, limit ?? timeout)
         request.timeoutInterval = timeout
         request.httpShouldHandleCookies = false
         let done = DispatchSemaphore(value: 0)
@@ -182,14 +190,9 @@ final class AtlassianMCPClient {
     private var nextID = 1
     private let lock = NSLock()
 
-    static let defaultCallTimeout: TimeInterval = 30
-    /// The limit of a `call` that names none.
-    private let callTimeout: TimeInterval
-
-    init(resource: URL, http: IntegrationHTTPClient, callTimeout: TimeInterval = defaultCallTimeout) {
+    init(resource: URL, http: IntegrationHTTPClient) {
         self.resource = resource
         self.http = http
-        self.callTimeout = callTimeout
     }
 
     /// Thrown when the access token was refused (HTTP 401): the caller refreshes once.
@@ -328,9 +331,8 @@ final class AtlassianMCPClient {
 
     /// Calls a binding operation. The result is `structuredContent`, else the first text content parsed as JSON, with
     /// a one-field `data` envelope removed (`unwrapEnvelope`).
-    func call(_ operation: AtlassianOperation, _ arguments: [String: Any], token: String, timeout: TimeInterval? = nil,
+    func call(_ operation: AtlassianOperation, _ arguments: [String: Any], token: String, timeout: TimeInterval = 30,
               cancel: HTTPCancel? = nil) throws -> ToolResult {
-        let timeout = timeout ?? callTimeout
         try ensureInitialized(token: token, timeout: timeout, cancel: cancel)
         var arguments = arguments
         if operation.isDeferred { arguments["name"] = operation.rawValue }

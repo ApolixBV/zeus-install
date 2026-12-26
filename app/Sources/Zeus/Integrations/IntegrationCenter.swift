@@ -38,14 +38,14 @@ final class IntegrationCenter {
             appVersion: Updater.currentVersion,
             testAtlassianURL: Self.testAtlassianURL,
             testMicrosoftURL: Self.testMicrosoftURL, testMicrosoftClientID: Self.testMicrosoftClientID,
-            testCallTimeout: DebugEnvironment.value("ZEUS_APP_TEST_PROVIDER_WAIT").flatMap(TimeInterval.init),
             pdfTextCommand: Bundle.main.executablePath.map { ($0, [FileText.childArgument]) },
             testProviders: (DebugEnvironment.value("ZEUS_APP_TEST_PROVIDERS") ?? "").split(separator: ",").map(String.init),
             followBrowser: DebugEnvironment.value("ZEUS_APP_TEST_INTEGRATIONS_BROWSER") == "follow",
-            isProtected: { PrivacyStore.isProtected(project: $0) }, openBrowser: { NSWorkspace.shared.open($0) })
+            isProtected: { PrivacyStore.isProtected(project: $0) },
+            openBrowser: { NSWorkspace.shared.open($0) })
         let keychain = IntegrationKeychain.make(testKeychain: DebugEnvironment.value("ZEUS_APP_TEST_KEYCHAIN"),
                                                 noUserInterface: DebugEnvironment.value("ZEUS_APP_TEST_KEYCHAIN_NO_UI") == "1")
-        let broker = IntegrationBroker(config: config, keychain: keychain)
+        let broker = IntegrationBroker(config: config, keychain: keychain, http: URLSessionHTTPClient(limit: DebugEnvironment.value("ZEUS_APP_TEST_PROVIDER_WAIT").flatMap(TimeInterval.init)))
         broker.onChange = { [weak self] in self?.changed() }
         broker.start()
         self.broker = broker

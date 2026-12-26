@@ -126,8 +126,7 @@ final class IntegrationBroker {
             microsoft = .release(clientID: clientID)
         }
         graph = MicrosoftGraphClient(endpoints: microsoft, http: http)
-        connections = ConnectionRuntimes(http: http, secrets: keys, resource: resource, pin: pin, microsoft: microsoft,
-                                         callTimeout: config.testCallTimeout ?? AtlassianMCPClient.defaultCallTimeout)
+        connections = ConnectionRuntimes(http: http, secrets: keys, resource: resource, pin: pin, microsoft: microsoft)
     }
 
     // MARK: Socket

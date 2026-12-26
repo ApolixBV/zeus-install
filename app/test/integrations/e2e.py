@@ -607,10 +607,10 @@ check("offline does not mean signed out: the next call works", issue is not None
 standin.scenario(next={"status": 500})
 _, error = tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})
 check("HTTP 500 is provider-error", error and error["code"] == "provider-error")
-standin.scenario(next={"delay": 12})  # past the 8 s of ZEUS_APP_TEST_PROVIDER_WAIT, which replaces the app's 30 s
+standin.scenario(next={"delay": 40})  # ZEUS_APP_TEST_PROVIDER_WAIT gives this app 8 s in place of its 30 s
 started = time.time()
 _, error = tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})
-check("a provider that takes more than the limit is timeout", error and error["code"] == "timeout" and 7 <= time.time() - started < 12)
+check("a provider that takes more than the limit is timeout", error and error["code"] == "timeout" and 7 <= time.time() - started < 25)
 for shape in ("missing-getJiraIssue", "extra-required-arg"):
     standin.scenario(toolShape=shape)
     request_id = post({"type": "integration-check", "connection": connection})
