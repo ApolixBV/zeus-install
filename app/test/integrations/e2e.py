@@ -173,7 +173,7 @@ def sessions():
 def started_tab(name):
     """The first tab once its adapter connects and its chat page loads: the app ignores a message a page posts before it loads."""
     need(name, wait_trace(r"adapter of session \d+ connected", 40))
-    need("its chat page loads", wait_trace(rf"page loaded: http://127\.0\.0\.1:\d+/chat/{sessions()[0]}", 30))
+    need("its chat page loads", wait_trace(rf"page loaded: http://127\.0\.0\.1:\d+/chat/{sessions()[0]}", 90))  # over 30 s on a busy Mac
     return sessions()[0]
 
 
