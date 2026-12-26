@@ -577,10 +577,10 @@ _, error = tool(tab1, "jira_search", {"connection": connection})
 check("a search result outside the filter is provider-boundary-violation", error and error["code"] == "provider-boundary-violation")
 standin.scenario(ignoreProjectFilter=False)
 standin.scenario(next={"delay": 4})
-outcome = {}
+before, outcome = len(standin.tool_calls()), {}
 caller = threading.Thread(target=lambda: outcome.update(value=tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})))
 caller.start()
-time.sleep(1.5)
+wait(lambda: len(standin.tool_calls()) > before)  # the pause must arrive while the provider holds the call
 post({"type": "integration-pause", "connection": connection, "paused": True})
 caller.join(60)
 error = outcome.get("value", (None, None))[1]
