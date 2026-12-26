@@ -134,7 +134,7 @@ def start_app(name, extra=None, app=None):
         "ZEUS_APP_TEST_PROVIDERS": "atlassian", "ZEUS_APP_TEST_SHEET_TEXT": str(HOME / "sheets.jsonl"), "ZEUS_APP_TEST_ATLASSIAN_URL": standin.url,
         "ZEUS_APP_TEST_INTEGRATIONS_BROWSER": "follow", "ZEUS_APP_TEST_KEYCHAIN": str(KEYCHAIN),
         "ZEUS_STUB_STATE": str(STATE), "ZEUS_PRIVACY_HOME": str(WORK / "privacy"),
-        "ZEUS_EDITOR_STATE_DIR": str(WORK / "editor-state"),
+        "ZEUS_EDITOR_STATE_DIR": str(WORK / "editor-state"), "ZEUS_APP_TEST_PROVIDER_WAIT": "8",
     })
     env.update(extra or {})
     executable = Path(app or APP) / "Contents" / "MacOS" / "Zeus"
@@ -607,10 +607,10 @@ check("offline does not mean signed out: the next call works", issue is not None
 standin.scenario(next={"status": 500})
 _, error = tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})
 check("HTTP 500 is provider-error", error and error["code"] == "provider-error")
-standin.scenario(next={"delay": 40})
+standin.scenario(next={"delay": 12})  # past the 8 s of ZEUS_APP_TEST_PROVIDER_WAIT, which replaces the app's 30 s
 started = time.time()
 _, error = tool(tab1, "jira_get_issue", {"connection": connection, "issue": "ALPHA-1"})
-check("a provider that takes more than 30 seconds is timeout", error and error["code"] == "timeout" and 29 <= time.time() - started < 40)
+check("a provider that takes more than the limit is timeout", error and error["code"] == "timeout" and 7 <= time.time() - started < 12)
 for shape in ("missing-getJiraIssue", "extra-required-arg"):
     standin.scenario(toolShape=shape)
     request_id = post({"type": "integration-check", "connection": connection})

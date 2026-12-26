@@ -1953,11 +1953,11 @@ finish_zeus_app_update() {
   APP_BACKUP=""
 }
 
-# Waits up to 60 s for the new app to confirm its start in update.json. Returns 1 when the new app stopped,
-# or when no copy of it runs 10 s after the open.
+# Waits up to 60 s (tests: ZEUS_INSTALL_APP_START_TIMEOUT, in whole seconds) for the new app to confirm its start in
+# update.json. Returns 1 when the new app stopped, or when no copy of it runs 10 s after the open.
 wait_for_zeus_app_start() {
-  local waited=0 new_pid
-  while [ "$waited" -lt 120 ]; do
+  local waited=0 new_pid polls=$((${ZEUS_INSTALL_APP_START_TIMEOUT:-60} * 2))
+  while [ "$waited" -lt "$polls" ]; do
     case "$(app_pending_stage)" in
       confirmed) return 0 ;;
       rolledBack) return 1 ;;

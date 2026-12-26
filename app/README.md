@@ -298,6 +298,7 @@ It also starts a release build of the app with `ZEUS_APP_TRACE` and checks that 
 `ZEUS_APP_UPDATE_INTERVAL_SECONDS`, `ZEUS_APP_UPDATE_TICK_SECONDS`, and `ZEUS_APP_UPDATE_RETRY_SECONDS` replace the 4 hours between two answers of GitHub, the 15-minute timer, and the 30 s wait after a launch check without an answer (`UpdateCenter`).
 `ZEUS_APP_EURO_RATE_URL=<url>` replaces the address of the ECB daily rates for the EU cost (a `file://` URL works).
 `ZEUS_APP_TEST_NO_CONFIRM=1` makes the new copy of an update not confirm, so that the old copy rolls back. That copy then starts nothing.
+`ZEUS_APP_TEST_CONFIRM_WAIT=<seconds>` replaces the 20 s that the old copy waits for that confirmation.
 `ZEUS_APP_INSTALLER=/path/to/install.sh` replaces the bundled installer.
 `ZEUS_APP_ZEUS_COMMAND=/path/to/zeus` replaces `~/.local/bin/zeus`.
 `ZEUS_APP_PTY_CAPTURE=/path/to/folder` writes every byte of each session's PTY to `pty-<pid>.log` in that folder.
@@ -323,6 +324,7 @@ With it, `ZEUS_APP_TEST_BANNER_PERMISSION=granted|denied|not-determined` gives t
 `ZEUS_APP_TEST_PROVIDERS=atlassian` turns on the Atlassian provider of the integrations, which release builds do not offer yet.
 `ZEUS_APP_TEST_PROVIDERS=microsoft`, `ZEUS_APP_TEST_MICROSOFT_URL` and `ZEUS_APP_TEST_MICROSOFT_CLIENT_ID` turn on Microsoft 365 with a stand-in (`app/test/integrations/microsoft-standin.py`).
 `ZEUS_APP_TEST_ATLASSIAN_URL=http://127.0.0.1:<port>` replaces the Atlassian endpoint and its pinned hosts with a stand-in (`app/test/integrations/atlassian-standin.py`).
+`ZEUS_APP_TEST_PROVIDER_WAIT=<seconds>` replaces the 30 s that an Atlassian call may take.
 `ZEUS_APP_TEST_INTEGRATIONS_BROWSER=follow` makes the app follow the sign-in URL itself instead of opening the browser.
 `ZEUS_APP_DEFAULTS_SUITE=<domain>` makes the app read and write its settings (`setupDone`, `showMenuBar`, the dictation settings, and the notification settings) in that defaults domain instead of `io.github.theo-henry.zeus`.
 `ZEUS_APP_TEST_BACKGROUND=1` makes the app never come to the front: it does not activate and puts its windows behind the windows of other apps.

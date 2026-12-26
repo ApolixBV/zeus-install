@@ -137,9 +137,12 @@ final class ConnectionRuntimes {
     let resource: URL
     let pin: HostPin
     let microsoft: MicrosoftEndpoints
+    private let callTimeout: TimeInterval
 
     init(http: IntegrationHTTPClient, secrets: ConnectionSecretStore, resource: URL, pin: HostPin,
-         microsoft: MicrosoftEndpoints = .release(clientID: MicrosoftBinding.builtInClientID)) {
+         microsoft: MicrosoftEndpoints = .release(clientID: MicrosoftBinding.builtInClientID),
+         callTimeout: TimeInterval = AtlassianMCPClient.defaultCallTimeout) {
+        self.callTimeout = callTimeout
         self.microsoft = microsoft
         self.http = http
         self.secrets = secrets
@@ -151,7 +154,7 @@ final class ConnectionRuntimes {
         lock.lock()
         defer { lock.unlock() }
         if let runtime = runtimes[id] { return runtime }
-        let runtime = Runtime(client: AtlassianMCPClient(resource: resource, http: http))
+        let runtime = Runtime(client: AtlassianMCPClient(resource: resource, http: http, callTimeout: callTimeout))
         runtimes[id] = runtime
         return runtime
     }

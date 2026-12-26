@@ -266,6 +266,7 @@ Release builds ignore these (`DebugEnvironment`).
 | `ZEUS_APP_TEST_MICROSOFT_CLIENT_ID=<id>` | The Entra client ID of a test, in place of the built-in one. |
 | `ZEUS_APP_TEST_SHEET_TEXT=<file>` | Debug builds append the title and text of each sheet to this file, one JSON line each. |
 | `ZEUS_APP_TEST_ATLASSIAN_URL=http://127.0.0.1:<port>` | The stand-in origin: the resource origin and the only pinned host. `http` is allowed only for 127.0.0.1. |
+| `ZEUS_APP_TEST_PROVIDER_WAIT=<seconds>` | Replaces the 30 seconds of an Atlassian provider call. |
 | `ZEUS_APP_TEST_INTEGRATIONS_BROWSER=follow` | The app follows the authorization URL itself, in place of the system browser. |
 | `ZEUS_APP_TEST_KEYCHAIN=<file>` | The keychain file of a test, for the integration items too. |
 | `ZEUS_APP_TEST_KEYCHAIN_NO_UI=1` | A needed macOS keychain question becomes `keychain-unavailable`. |

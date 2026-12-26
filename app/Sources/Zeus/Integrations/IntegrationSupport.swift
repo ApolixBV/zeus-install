@@ -24,6 +24,8 @@ struct IntegrationConfig {
     var testMicrosoftURL: URL? = nil
     /// Debug builds: the Entra client ID of a test (`ZEUS_APP_TEST_MICROSOFT_CLIENT_ID`), for a live check before Apolix's ID is built in.
     var testMicrosoftClientID: String? = nil
+    /// Debug builds: replaces the 30 s of an Atlassian provider call (`ZEUS_APP_TEST_PROVIDER_WAIT`, seconds).
+    var testCallTimeout: TimeInterval? = nil
     /// The program that turns a PDF into text: the app's own executable and its child-mode argument. nil: files cannot be read.
     var pdfTextCommand: (path: String, arguments: [String])? = nil
     /// Debug builds: the providers that the test turns on (`ZEUS_APP_TEST_PROVIDERS`).

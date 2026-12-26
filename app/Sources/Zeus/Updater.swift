@@ -34,8 +34,9 @@ enum Updater {
     /// page starts (Check for updates, Update now) end sooner.
     static let pageCheckTimeout: TimeInterval = 12
     static let downloadTimeout: TimeInterval = 300
-    /// The time that the new copy has to start and confirm the update.
-    static let confirmTimeout: TimeInterval = 20
+    /// The time that the new copy has to start and confirm the update: 20 s. Debug builds: ZEUS_APP_TEST_CONFIRM_WAIT
+    /// (seconds) replaces it, for the tests.
+    static let confirmTimeout = DebugEnvironment.value("ZEUS_APP_TEST_CONFIRM_WAIT").flatMap(TimeInterval.init) ?? 20
 
     static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
