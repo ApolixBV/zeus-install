@@ -1,0 +1,143 @@
+# Standard access scenario of the app on a simulated Mac (app/test/sim/run.sh --standard-access). Sourced by run.sh: it uses
+# its helpers (act, check, need, wait_for, launch_app, stop_app, ...) and eu_sandbox, mode_bar_has and last_pid of eu.sh.
+# The intent (the maintainer's ask): everyone except the people on the Standard access list of the zeus repo
+# (access/standard-mode.json, "on": true) works in EU mode only and does not even see the Standard | EU switch; listed people
+# keep everything as before. Standard's code stays. The workspace answers `zeus.py standard-access --json` with the shape of
+# the real command (payload/zeus_handoff.py reads the answer from $STATE/standard-access.json).
+# check runs its test, in single quotes, with eval; ShellCheck does not see the variables in it.
+# shellcheck disable=SC2016,SC2034,SC2154
+
+# access_answer <allowed|closed>: what Zeus answers from now on, for the maintainer on the list or for a consultant who is not.
+access_answer() {
+  if [ "$1" = allowed ]; then
+    printf '{"restricted": true, "allowed": true, "account": {"github_id": 231074612, "github_login": "theo-henry"}, "reason": null}\n'
+  else
+    printf '{"restricted": true, "allowed": false, "account": {"github_id": 98765432, "github_login": "sim-consultant"}, "reason": "GitHub account sim-consultant is not on the Standard mode list"}\n'
+  fi >"$STATE/standard-access.json"
+}
+
+# menus_have <text>: the app writes the File menu items that show and the switch item of the last tab's menu, with this text.
+menus_have() {
+  local before
+  before="$(grep -c "menus: " "$TRACE" || true)"
+  act test-menus
+  wait_count "menus: " $((before + 1)) 10 >/dev/null && grep "menus: " "$TRACE" | tail -1 | grep -qF -- "$1"
+}
+
+standard_access_scenario() {
+  echo
+  echo "Scenario Standard access: the maintainer on the list keeps Standard and the switch; for anyone else the switch, Switch"
+  echo "Tab to Standard and New Standard Chat are gone, every tab starts in EU (the first one, new ones, restored Standard tabs"
+  echo "on the same chat), no Standard tab opens in place of EU, and the EU status page gives the access words"
+  eu_sandbox
+  local plugin="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor/sim" workspace="$SANDBOX/Code/zeus"
+  # Simple EU, the kind that ships, and a Zeus Editor that takes --standard (build 234 and later).
+  python3 - "$plugin/eu-profile.json" <<'PY'
+import json, sys
+profile = json.load(open(sys.argv[1]))
+profile["isolation"] = False
+json.dump(profile, open(sys.argv[1], "w"))
+PY
+  printf '{"name": "zeus-editor", "zeusEditorBuild": 234}\n' >"$plugin/package.json"
+  mkdir -p "$workspace/access"
+  printf '{"schema_version": 1, "on": true, "accounts": [{"github_id": 231074612, "github_login": "theo-henry", "granted_at": "2026-12-23", "note": "Maintainer"}]}\n' \
+    >"$workspace/access/standard-mode.json"
+  # The mode that the user used last is Standard.
+  defaults write "$PREFS_DOMAIN" zeusMode standard
+
+  # The maintainer, on the list: everything as before, and Standard tabs say --standard.
+  access_answer allowed
+  launch_app access-allowed ZEUS_APP_TEST_VAULT_AUTH=fail
+  need "the app asks Zeus who may use Standard, with the GitHub check, before the first tab" \
+    'wait_for "standard access: restricted=true allowed=true account=theo-henry (checked)" 30 && grep -q "\"standard-access\", \"--check\", \"--json\"" "$STATE/handoff.log"'
+  need "the first tab is Standard, the mode used last" 'wait_for "session [0-9]* started (standard)" 30 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
+  standard_pid="$(last_pid)"
+  check "the Standard tab starts zeus --standard, which a restricted Zeus needs for Standard" \
+    'wait_file_has "\"pid\":$standard_pid,\"args\":\[\"--standard\",\"--no-open\"\]" "$STATE/zeus-starts" 20'
+  check "the title bar shows the Standard | EU switch" 'mode_bar_has "mode=standard enabled=true" && ! mode_bar_has "switch=hidden"'
+  check "File has New Standard Chat, and the tab menu offers Switch Tab to EU" \
+    'menus_have "file=New Tab,New Chat,New Standard Chat,New EU Chat," && menus_have "tab=Switch Tab to EU…"'
+  shot access-1-allowed
+  act test-new-eu-chat
+  need "New EU Chat starts an EU tab" 'wait_for "session [0-9]* started (eu)" 20 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
+  eu_pid="$(last_pid)"
+  check "the EU tab's menu offers Switch Tab to Standard" 'menus_have "tab=Switch Tab to Standard…" && mode_bar_has "tabs=standard,eu"'
+  standard_chat="$(grep "^$standard_pid session " "$STATE/sessions" | tail -1 | awk '{print $3}')"
+  eu_chat="$(grep "^$eu_pid session " "$STATE/sessions" | tail -1 | awk '{print $3}')"
+  act test-keep-tabs-and-quit
+  check "the app keeps the Standard tab and the EU tab, as an update does, and quits" 'wait_for "restore: kept 2 tabs" 20'
+  local waited=0
+  while kill -0 "$APP_PID" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 0.5; waited=$((waited + 1)); done
+
+  # The list does not name this person: the kept Standard tab reopens as an EU tab on the same chat.
+  access_answer closed
+  launch_app access-closed ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  need "the app asks Zeus again, and Standard is closed" 'wait_for "standard access: restricted=true allowed=false account=sim-consultant (checked)" 30'
+  check "both kept tabs open again as EU tabs, and no Standard session starts" \
+    'wait_for "restore: 2 tabs in 1 windows" 30 && wait_count "started (restore, eu)" 2 20 && ! grep -q "started (restore, standard)" "$TRACE"'
+  check "the Standard tab resumes its chat in EU, and the EU tab its own" \
+    'wait_file_has " resume $standard_chat" "$STATE/sessions" 30 && wait_file_has " resume $eu_chat" "$STATE/sessions" 30'
+  check "every session of this app start is zeus --eu" \
+    'n="$(grep -c "\"args\":\[\"--eu\",\"--no-open\"\]" "$STATE/zeus-starts")" && [ "$n" -ge 3 ] && [ "$(grep -c "\"args\":\[\"--standard\"" "$STATE/zeus-starts")" = 1 ]'
+  newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
+  sleep 1
+  check "the title bar shows no Standard | EU switch" 'mode_bar_has "switch=hidden mode=eu" && mode_bar_has "tabs=eu,eu"'
+  check "File has no New Standard Chat, and the tab menu has no Switch Tab to Standard" \
+    'menus_have "file=New Tab,New Chat,New EU Chat," && menus_have "tab=-" && ! menus_have "Standard"'
+  shot access-2-closed
+  local starts
+  starts="$(grep -c . "$STATE/zeus-starts")"
+  act test-new-standard-chat
+  check "New Standard Chat, run by its action, starts an EU tab" \
+    'wait_starts_file $((starts + 1)) && tail -1 "$STATE/zeus-starts" | grep -q "\"args\":\[\"--eu\",\"--no-open\"\]"'
+  newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
+  sleep 1
+  act new-chat
+  check "New Tab starts an EU tab, though Standard is the mode used last" \
+    'wait_starts_file $((starts + 2)) && tail -1 "$STATE/zeus-starts" | grep -q "\"args\":\[\"--eu\",\"--no-open\"\]"'
+  newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
+  sleep 1
+  act test-mode:standard
+  check "a switch to Standard is refused, with no question" \
+    'wait_for "switch to standard refused: Standard is closed to this person" 10 && ! grep -q "switch to standard asked" "$TRACE"'
+
+  # A Google account without EU access: the status page gives the access words in place of Switch to Standard.
+  printf 'no-access\n' >"$STATE/eu-preflight"
+  act new-chat
+  check "the EU start fails for a Google account without EU access" 'wait_for "eu start failed: .*Ask Theo Henry to give it access" 30'
+  sleep 1
+  act test-inspect
+  check "the status page has the access words, Try again and Copy account name, and no Switch to Standard" \
+    'wait_for "test page: " 10 && page="$(grep "test page: " "$TRACE" | tail -1)" && printf "%s" "$page" | grep -q "Your Google account sim@example.com has no access to the EU project yet. Ask Theo Henry" && printf "%s" "$page" | grep -q "Try again" && printf "%s" "$page" | grep -q "Copy account name" && ! printf "%s" "$page" | grep -q "Switch to Standard"'
+  shot access-3-status-page
+  act 'test-post:"copy-account"'
+  check "Copy account name copies the Google account that the words name" 'wait_for "standard access: copied account sim@example.com" 10'
+  rm -f "$STATE/eu-preflight"
+
+  # The maintainer adds this person to the list: the next ask with the GitHub check shows the switch again.
+  access_answer allowed
+  act test-access
+  check "after a grant, the next check opens Standard and the switch shows again" \
+    'wait_for "standard access: restricted=true allowed=true account=theo-henry (checked)" 20 && sleep 0.5 && ! mode_bar_has "switch=hidden"'
+  stop_app
+
+  # No Standard tab in place of EU: the EU setup is missing (a Zeus Editor without its EU profile) at an app start.
+  access_answer closed
+  rm -f "$plugin/eu-profile.json"
+  launch_app access-no-eu ZEUS_APP_TEST_VAULT_AUTH=fail
+  check "the app asks for the EU setup and opens no Standard tab in its place" \
+    'wait_for "mode: EU setup missing: a Zeus Editor with EU mode" 30 && sleep 3 && ! grep -q "session [0-9]* started" "$TRACE" && ! grep -q "standard instead of eu" "$TRACE"'
+  # The question shows alone (no window), in a modal loop where the test actions do not arrive: the app ends here.
+  kill "$APP_PID" 2>/dev/null || true
+  APP_PID=""
+}
+
+# wait_starts_file <count>: waits until the simulated zeus has started that many sessions in all (zeus-starts).
+wait_starts_file() {
+  local waited=0
+  until [ "$(grep -c . "$STATE/zeus-starts" 2>/dev/null || true)" -ge "$1" ]; do
+    sleep 0.5
+    waited=$((waited + 1))
+    [ "$waited" -lt 40 ] || return 1
+  done
+}

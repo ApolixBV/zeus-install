@@ -44,6 +44,8 @@ if (eu) {
  const failures = {
   signin: `You are not signed in to Google Cloud for EU mode. ${login}`,
   403: 'Your Google account sim@example.com has no access to the EU project of Zeus. Ask the Zeus maintainer for the Vertex AI User and Service Usage Consumer roles. Try again later.',
+  // The words of zeus-editor 234 and later for a person whom the Standard access list does not name (euFailureWords).
+  'no-access': "Google Cloud refused the EU model claude-sonnet-5-5 for sim@example.com (HTTP 403). Permission 'aiplatform.endpoints.predict' denied on resource '//aiplatform.googleapis.com/projects/project-4bf0bacd-fec4-406b-a99/locations/europe-west1/publishers/anthropic/models/claude-sonnet-5-5'. (IAM_PERMISSION_DENIED) Zeus now runs in EU mode. Your Google account sim@example.com has no access to the EU project yet. Ask Theo Henry to give it access, then try again.",
   404: 'The EU model claude-sonnet-5-5 is not available. Tell the Zeus maintainer. Try again later.',
   429: 'The EU project has no capacity for claude-sonnet-5-5 now. Try again later or tell the Zeus maintainer. Try again later.',
  };

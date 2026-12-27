@@ -35,11 +35,18 @@ enum StatusPage {
     """
 
     /// EU mode did not start: the message of `zeus --eu`, and the button that fixes it. The page never offers to start
-    /// Standard in its place; "Switch to Standard" is the normal mode switch, which asks first.
-    static func euFailed(_ failure: EUStartFailure, note: String?, log: String) -> String {
+    /// Standard in its place; "Switch to Standard" is the normal mode switch, which asks first. While Standard is closed to
+    /// this person (`StandardAccess`), the access words take its place, with "Copy account name" when an account is known:
+    /// the Google account that the EU words name, else the GitHub account of the Standard access list.
+    static func euFailed(_ failure: EUStartFailure, note: String?, log: String, standardClosed: Bool = false, account: String? = nil) -> String {
         let signIn = failure.needsSignIn
             ? "<button class=\"primary\" onclick=\"send('eu-sign-in')\">Sign in to Google Cloud</button>" : ""
         let setup = failure.needsSetup ? "<button class=\"primary\" onclick=\"send('setup')\">Run the Zeus setup</button>" : ""
+        // zeus-editor already gives the access words for a Google account without EU access ("Zeus now runs in EU mode. ...").
+        let accessWords = standardClosed && !failure.message.contains("Zeus now runs in EU mode")
+            ? "<p>\(escape(StandardAccess.message))</p>" : ""
+        let other = !standardClosed ? "<button onclick=\"send('switch-standard')\">Switch to Standard</button>"
+            : account == nil ? "" : "<button onclick=\"send('copy-account')\">Copy account name</button>"
         let signInHelp = failure.needsSignIn
             ? "<p>Sign in with the Google account that has access to the EU project of Zeus. Your browser opens; the terminal below shows the steps.</p>"
             : ""
@@ -50,13 +57,14 @@ enum StatusPage {
         <body><main>
           <h1 class="bad"><span class="eu">EU</span> EU mode did not start</h1>
           <p>\(escape(failure.message))</p>
+          \(accessWords)
           \(signInHelp)
           \(note.map { "<p class=\"note\">\(escape($0))</p>" } ?? "")
           <pre id="log">\(escape(log.isEmpty ? "(no output)" : log))</pre>
           <div class="actions">
             \(signIn)\(setup)
             <button\(signIn.isEmpty && setup.isEmpty ? " class=\"primary\"" : "") onclick="send('retry')">Try again</button>
-            <button onclick="send('switch-standard')">Switch to Standard</button>
+            \(other)
             <button onclick="send('copy-log')">Copy the output</button>
           </div>
         </main>

@@ -104,6 +104,7 @@ SUITES=(
   "sim integrations|600|full|sim|--integrations"
   # Shared files: the version gate, the switch of isolation, the restart, the copy of the legacy vault's cleared files and the rollback (real hdiutil vault).
   "sim share|900|full|sim|--share"
+  "sim standard access|600|full|sim|--standard-access"
 )
 
 suite_dirs=" "

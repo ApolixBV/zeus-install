@@ -9,8 +9,8 @@ only), the known value ACME, and numbers with three or more digits; `masked-<kin
 finding. Each call is logged in $ZEUS_SIM_STATE/handoff.log with the script path, the import path, and the environment
 that matters (the app runs it outside Claude, in the workspace ~/Code/zeus that EU and Standard share).
 
-Test switches in $ZEUS_SIM_STATE: `scan-project` makes the scan answer name that project (a forged answer);
-`mask-fails` makes the next mask fail after it masked the first group.
+Test switches in $ZEUS_SIM_STATE: `standard-access.json` is the answer of `standard-access`; `scan-project` makes the scan
+answer name that project (a forged answer); `mask-fails` makes the next mask fail after it masked the first group.
 """
 import hashlib
 import json
@@ -307,6 +307,13 @@ def legacy(root, project, args):
     out({"project": project, "id": ident, "status": "staged", "path": str((target / Path(name).name).relative_to(root)), "sha256": digest})
 
 
+def standard_access():
+    """`standard-access [--check] --json` (scripts/standard_access.py): the answer that the test wrote in
+    $ZEUS_SIM_STATE/standard-access.json, in the shape of the real one ({restricted, allowed, account, reason}); --check,
+    which asks GitHub in the real command, gives the same answer."""
+    out(json.loads(state("standard-access.json").read_text(encoding="utf-8")))
+
+
 def main():
     args = sys.argv[1:]
     log(args)
@@ -330,6 +337,8 @@ def main():
         index = args.index("--group")
         groups.append(args[index + 1])
         args = args[:index] + args[index + 2:]
+    if args[:1] == ["standard-access"]:
+        standard_access()
     if args[:1] == ["eu-access"] and len(args) in (2, 3):
         if not (root / "clients" / args[1] / "project.json").is_file():
             error(f"No project {args[1]} in this workspace.")

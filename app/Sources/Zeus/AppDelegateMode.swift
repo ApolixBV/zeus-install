@@ -1,0 +1,305 @@
+import AppKit
+
+/// The mode of the tabs: the `Standard | EU` switch of a tab, the EU start (the EU vault with isolation, the EU setup), the
+/// questions of the chat windows, and the handover window.
+extension AppDelegate {
+    /// The `Standard | EU` control of the title bar, for the selected tab. A switch asks first (a new chat of the
+    /// other mode in this tab; from EU it offers the handover first), opens the EU vault for EU (Touch ID), checks the tab
+    /// as a close does, then ends the tab's session and starts a new chat of the other mode in the same tab
+    /// (`ChatTab.switchSession`). The other tabs keep running, in their own modes. EU needs its setup on this Mac first.
+    /// `afterRelease`: the user clicked Switch to Standard after a release in the handover window; the switch does not
+    /// ask again. No switch goes to Standard while Standard is closed to this person (`StandardAccess`).
+    func switchTab(_ tab: ChatTab, to target: ZeusMode, afterRelease: Bool = false) {
+        guard target != tab.mode, !tab.isSwitching, !lifecycle.app.blocksSessions, !openingEU, chatTabs.contains(where: { $0 === tab }) else {
+            refreshModeViews()
+            return
+        }
+        if target == .standard, StandardAccess.shared.closed {
+            Trace.log("tab mode: \(tab.session.pid) switch to standard refused: Standard is closed to this person")
+            refreshModeViews()
+            return
+        }
+        if target == .eu {
+            let missing = EUSetup.missing()
+            if !missing.isEmpty { askForEUSetup(missing); return }
+        }
+        guard tab.beginSwitch() else { refreshModeViews(); return }
+        refreshModeViews()
+        if afterRelease, target == .standard {
+            Trace.log("tab mode: \(tab.session.pid) switch to standard after a release")
+            checkTabBeforeSwitch(tab, to: target)
+            return
+        }
+        Trace.log("tab mode: \(tab.session.pid) switch to \(target.rawValue) asked")
+        let alert = NSAlert()
+        let isolated = EUProfile.isolated
+        if target == .eu {
+            alert.messageText = "Start a new EU chat in this tab?"
+            var text = "The Standard chat of this tab ends and stays in your Standard history. The new chat runs Claude on Google "
+                + (isolated ? "Vertex AI in the EU. Its chats and EU data stay in the EU vault, which Touch ID opens. Your other tabs keep running."
+                    : "Vertex AI in the EU, with your Google Cloud account. Your other tabs keep running.")
+            if isolated, !Preferences.euClipboardNoteShown {
+                text += "\n\nThe clipboard is shared by Standard and EU tabs. Do not paste EU data into a Standard tab."
+            }
+            alert.informativeText = text
+            alert.addButton(withTitle: "Start EU Chat")
+            alert.addButton(withTitle: "Cancel")
+        } else if isolated {
+            alert.messageText = "Start a new Standard chat in this tab?"
+            alert.informativeText = "The EU chat of this tab ends and stays in your EU history; Standard tabs can not read it. "
+                + "To give EU work to Standard, hand it over first: you check a summary and its files, and you release them."
+            alert.addButton(withTitle: "Start Standard Chat")
+            alert.addButton(withTitle: "Hand Over First…")
+            alert.addButton(withTitle: "Cancel")
+        } else {
+            alert.messageText = "Start a new Standard chat in this tab?"
+            alert.informativeText = "The EU chat of this tab ends and stays in your chat history. The new chat runs Claude on your "
+                + "Claude account. Your other tabs keep running."
+            alert.addButton(withTitle: "Start Standard Chat")
+            alert.addButton(withTitle: "Cancel")
+        }
+        ask(alert, on: tab.host?.window) { [weak self, weak tab] response in
+            guard let self, let tab else { return }
+            if isolated, target == .standard, response == .alertSecondButtonReturn {
+                self.endSwitch(tab, "handover first")
+                self.showHandover(from: tab)
+                return
+            }
+            guard response == .alertFirstButtonReturn else { self.endSwitch(tab, "cancelled"); return }
+            guard target == .eu else { self.checkTabBeforeSwitch(tab, to: target); return }
+            // The vault opens before the Standard chat ends: without it, the tab stays Standard.
+            self.openEU(standardFallback: false) { ready in
+                if ready { self.checkTabBeforeSwitch(tab, to: target) } else { self.endSwitch(tab, "eu vault not opened") }
+            }
+        }
+    }
+
+    /// EU sessions start only while the EU vault is open (`EUVault`): the EU Claude Code folder, the EU chats, and EU data
+    /// are in it. This opens it after Touch ID, and makes it on the first use of EU mode; then it checks the EU setup in
+    /// it (the Zeus plugins of EU mode). `completion(true)`: EU sessions can start. Otherwise the user sees why. With
+    /// `standardFallback` (no chat window is open, as at an app start in EU mode), the app starts Standard mode first and
+    /// shows why on its window, so that the user is never left without a window.
+    func openEU(standardFallback: Bool, completion: @escaping (Bool) -> Void) {
+        let missing = EUSetup.missing()
+        if !missing.isEmpty { askForEUSetup(missing, standardFallback: standardFallback); completion(false); return }
+        // Simple EU (no isolation): EU tabs start like Standard tabs, with no EU vault.
+        guard EUProfile.isolated else { completion(true); return }
+        guard !openingEU else { completion(false); return }
+        openingEU = true
+        let creating = !EUVault.shared.exists && !EUVault.shared.isMounted
+        Trace.log("mode: eu vault \(creating ? "create" : "unlock") asked")
+        EUVault.shared.open { [weak self] result in
+            guard let self else { return }
+            self.openingEU = false
+            switch result {
+            case .success:
+                let inVault = EUSetup.missingInVault()
+                if inVault.isEmpty { completion(true); return }
+                self.askForEUSetup(inVault, standardFallback: standardFallback)
+                completion(false)
+            case let .failure(failure):
+                Trace.log("mode: eu vault not opened: \(failure.traceName)")
+                let alert = NSAlert()
+                alert.messageText = creating ? "Zeus could not make the EU vault" : "EU mode can not start"
+                var text = failure.localizedDescription
+                if failure == .folderNotEmpty { text += " Move those files out of ~/.zeus/eu, then try again." }
+                text += "\n\nEU mode needs the vault: it keeps the EU chats and EU data encrypted on this Mac."
+                if standardFallback {
+                    // No window: Standard starts, and the message shows on its window. The mode switch tries EU again.
+                    self.useStandardInstead()
+                    alert.informativeText = text + " Zeus opened a Standard tab; switch it to EU to try again."
+                    alert.addButton(withTitle: "OK")
+                    self.ask(alert) { _ in }
+                    completion(false)
+                    return
+                }
+                alert.informativeText = text
+                alert.addButton(withTitle: "Try Again")
+                alert.addButton(withTitle: "Cancel")
+                self.ask(alert) { response in
+                    if response == .alertFirstButtonReturn {
+                        self.openEU(standardFallback: standardFallback, completion: completion)
+                        return
+                    }
+                    completion(false)
+                }
+            }
+        }
+    }
+
+    /// No chat window is open and an EU tab can not start: a Standard tab opens, so a window shows.
+    private func useStandardInstead() {
+        guard !StandardAccess.shared.closed else { Trace.log("mode: no standard instead of eu: Standard is closed"); return }
+        Trace.log("mode: standard instead of eu")
+        ZeusMode.lastUsed = .standard
+        newChat(mode: .standard)
+    }
+
+    /// Like a close: a tab where Zeus works or that has unsent text asks once more.
+    private func checkTabBeforeSwitch(_ tab: ChatTab, to target: ZeusMode) {
+        tab.closeState { [weak self, weak tab] reason in
+            DispatchQueue.main.async {
+                guard let self, let tab else { return }
+                guard let reason else { self.performSwitch(tab, to: target); return }
+                Trace.log("tab mode: switch deferred: \(reason)")
+                let alert = NSAlert()
+                alert.messageText = "This tab is not safe to switch"
+                alert.informativeText = "\(tab.tabName.title): \(ChatTab.closeSummary(for: reason)).\n\nIf you switch now, Zeus stops in this tab."
+                alert.addButton(withTitle: "Switch Anyway")
+                alert.addButton(withTitle: "Cancel")
+                self.ask(alert, on: tab.host?.window) { response in
+                    if response == .alertFirstButtonReturn { self.performSwitch(tab, to: target) } else { self.endSwitch(tab, "cancelled") }
+                }
+            }
+        }
+    }
+
+    /// Starts the session of the other mode and gives it to the tab; the tab ends its old session.
+    private func performSwitch(_ tab: ChatTab, to target: ZeusMode) {
+        guard chatTabs.contains(where: { $0 === tab }) else { endSwitch(tab, "tab closed"); return }
+        guard target == .standard || EUProfile.sessionsCanStart else { endSwitch(tab, "eu vault locked"); return }
+        guard target == .eu || !StandardAccess.shared.closed else { endSwitch(tab, "standard closed"); return }
+        do {
+            let session = try SessionManager.shared.start(mode: target)
+            Trace.log("session \(session.pid) started (\(session.mode.rawValue))")
+            if target == .eu { Preferences.euClipboardNoteShown = true }
+            if handoverTab === tab, target == .standard { handoverWindow?.window?.close() }
+            let oldPID = tab.session.pid
+            tab.switchSession(to: session)
+            if tab.host?.selectedTab === tab { ZeusMode.lastUsed = target }
+            // The trace names the tab by the session that it had when the switch was asked.
+            endSwitch(tab, "now \(target.rawValue)", pid: oldPID)
+        } catch {
+            endSwitch(tab, "not started")
+            Trace.log("session not started: \(error.localizedDescription)")
+            let alert = NSAlert()
+            alert.messageText = "Zeus cannot start"
+            alert.informativeText = error.localizedDescription
+            alert.addButton(withTitle: "OK")
+            ask(alert, on: tab.host?.window) { _ in }
+        }
+    }
+
+    private func endSwitch(_ tab: ChatTab, _ reason: String, pid: pid_t? = nil) {
+        Trace.log("tab mode: \(pid ?? tab.session.pid) switch \(reason)")
+        tab.endSwitch()
+        refreshModeViews()
+    }
+
+    private func refreshModeViews() {
+        chatWindows.forEach { $0.modeChanged() }
+    }
+
+    /// `standardFallback`: no chat window is open; Standard starts first, and the question shows on its window.
+    func askForEUSetup(_ missing: [String], standardFallback: Bool = false) {
+        Trace.log("mode: EU setup missing: \(missing.joined(separator: ", "))")
+        if standardFallback { useStandardInstead() }
+        let alert = NSAlert()
+        alert.messageText = "EU mode needs a one-time setup on this Mac"
+        alert.informativeText = "Missing: \(missing.joined(separator: ", ")).\n\nThe Zeus setup installs them, the same on every Mac. "
+            + "Then start the EU chat again."
+        alert.addButton(withTitle: "Run the Zeus Setup")
+        alert.addButton(withTitle: "Cancel")
+        ask(alert) { [weak self] response in
+            self?.refreshModeViews()
+            if response == .alertFirstButtonReturn { self?.showSetup(nil) }
+        }
+    }
+
+    /// A Vertex error in an EU chat (zeus-editor `eu-error`): the same words as the EU start check, once per error.
+    func showEUError(_ words: String, in tab: ChatTab) {
+        guard openAlert == nil, let window = tab.host?.window, window.attachedSheet == nil else {
+            Trace.log("eu error: not shown, another question shows")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "EU chat: Google Cloud refused the request"
+        alert.informativeText = words
+        alert.addButton(withTitle: "OK")
+        Trace.log("eu error shown: \(words)")
+        ask(alert, on: window) { _ in }
+    }
+
+    /// Shows a question as a sheet on a chat window without a sheet (the front one first), or alone without one.
+    func ask(_ alert: NSAlert, on preferred: NSWindow? = nil, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        let candidates = [preferred, keyChatWindow?.window] + chatWindows.reversed().map(\.window)
+        guard let window = candidates.compactMap({ $0 }).first(where: { $0.isVisible && $0.attachedSheet == nil }) else {
+            openAlert = alert
+            Front.activate()
+            let response = alert.runModal()
+            openAlert = nil
+            completion(response)
+            return
+        }
+        openAlert = alert
+        Front.show(window)
+        Front.activate()
+        Front.beginSheet(alert, for: window) { [weak self] response in
+            if self?.openAlert === alert { self?.openAlert = nil }
+            completion(response)
+        }
+    }
+
+    /// The EU data access switch of the title bar: only the user turns it on, after this question, and the app (not Claude)
+    /// runs Zeus. Off needs no question.
+    func setEUDataAccess(project: String, on: Bool) {
+        guard EUProfile.isolated, chatTabs.contains(where: { $0.mode == .eu && !$0.isSwitching }) else { refreshModeViews(); return }
+        let apply = { [weak self] in
+            Trace.log("eu access: \(project) \(on ? "on" : "off") asked")
+            EUDataAccess.shared.set(project, on: on) { error in
+                Trace.log("eu access: \(project) \(error == nil ? (on ? "on" : "off") : "failed")")
+                guard let self, let error else { return }
+                let alert = NSAlert()
+                alert.messageText = "EU data access did not change"
+                alert.informativeText = error
+                alert.addButton(withTitle: "OK")
+                self.ask(alert) { _ in }
+            }
+        }
+        guard on else { apply(); return }
+        let alert = NSAlert()
+        alert.messageText = "Turn on EU data access for \(project)?"
+        alert.informativeText = "Zeus can then read client data rows of \(project) in EU mode: SQL results, data profiles, and research "
+            + "results, and it can write row files into the project's out folder. The data stays in EU mode, on Google Vertex AI in the EU. "
+            + "Only you can turn it on or off, here; Zeus can not. Tell Zeus in the chat when you turned it on."
+        alert.addButton(withTitle: "Turn On")
+        alert.addButton(withTitle: "Cancel")
+        ask(alert) { response in
+            if response == .alertFirstButtonReturn { apply() } else { Trace.log("eu access: \(project) on cancelled") }
+        }
+    }
+
+    /// The handover window (with an EU tab only), from the "Hand Over First…" choice of a tab's switch to Standard.
+    func showHandover(from tab: ChatTab? = nil) {
+        guard EUProfile.isolated, chatTabs.contains(where: { $0.mode == .eu }) else { return }
+        if let tab, tab.mode == .eu { handoverTab = tab }
+        if let handoverWindow {
+            Front.show(handoverWindow.window)
+            Front.activate()
+            return
+        }
+        let model = HandoverModel()
+        model.chatProvider = { [weak self] in
+            (self?.chatTabs ?? []).filter { $0.mode == .eu && $0.session.chatURL != nil }
+                .map { HandoverModel.ChatChoice(id: $0.session.id, name: $0.tabName.title) }
+        }
+        model.askChat = { [weak self] id, completion in
+            guard let tab = self?.chatTabs.first(where: { $0.session.id == id }) else { completion(false); return }
+            tab.askForHandoverSummary(completion: completion)
+        }
+        model.onSwitchToStandard = { [weak self] in
+            guard let self else { return }
+            self.handoverWindow?.window?.close()
+            let tab = self.handoverTab.flatMap { $0.mode == .eu ? $0 : nil }
+                ?? self.keyChatTab.flatMap { $0.mode == .eu ? $0 : nil } ?? self.chatTabs.last { $0.mode == .eu }
+            guard let tab else { return }
+            self.switchTab(tab, to: .standard, afterRelease: true)
+        }
+        let controller = HandoverWindowController(model: model)
+        controller.onClosed = { [weak self] in self?.handoverWindow = nil }
+        handoverWindow = controller
+        Front.show(controller.window)
+        Front.activate()
+        Trace.log("handover: window opened")
+    }
+}

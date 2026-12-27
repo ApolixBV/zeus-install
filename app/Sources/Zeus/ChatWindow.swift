@@ -50,6 +50,8 @@ final class ChatTab: NSObject {
     private(set) var lastCheck = TabWork.Check.none
     /// The status page of an EU start asks to switch this tab to Standard ("Switch to Standard"): the app asks first.
     var onSwitchToStandard: (() -> Void)?
+    /// The account of the access words on the EU status page while Standard is closed ("Copy account name").
+    private var statusAccount: String?
     /// The app switches the mode of this tab now: no other switch of the tab starts.
     var isSwitching: Bool { lifecycle.isSwitching }
     /// Starts a mode switch of the tab. Returns false when the tab closed or a switch already runs.
@@ -238,7 +240,10 @@ final class ChatTab: NSObject {
             if session.mode == .eu {
                 let failure = EUStartFailure(log: session.log, exitCode: session.exitCode)
                 Trace.log("eu start failed: \(session.pid) exit=\(session.exitCode.map(String.init) ?? "-") sign-in=\(failure.needsSignIn) \(failure.message)")
-                webView.loadHTMLString(StatusPage.euFailed(failure, note: signInNote, log: session.log.text), baseURL: nil)
+                let access = StandardAccess.shared
+                statusAccount = access.closed ? access.accountName(in: [failure.message, signInNote ?? ""].joined(separator: " ")) : nil
+                webView.loadHTMLString(StatusPage.euFailed(failure, note: signInNote, log: session.log.text, standardClosed: access.closed,
+                                                           account: statusAccount), baseURL: nil)
             } else {
                 webView.loadHTMLString(StatusPage.failed(message: message, log: session.log.text), baseURL: nil)
             }
@@ -387,6 +392,7 @@ final class ChatTab: NSObject {
         case "setup": onRunSetup?()
         case "eu-sign-in": startSignIn()
         case "switch-standard": onSwitchToStandard?()
+        case "copy-account": statusAccount.map { StandardAccess.shared.copy($0) }
         case "copy-log":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(session.log.text, forType: .string)

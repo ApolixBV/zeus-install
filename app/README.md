@@ -101,6 +101,10 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
   When EU mode does not start, the tab shows the `zeus:` message with **Sign in to Google Cloud** (it runs the gcloud sign-in in the tab's terminal),
   **Run the Zeus setup**, **Try again**, and **Switch to Standard**. An `eu-error:` message (Vertex AI 403, 404, or 429) shows a question with the fix.
   When gcloud refuses the EU project as the quota project of the sign-in for a missing permission (no Service Usage Consumer role), the tab shows the 403 access message, with the Google account when gcloud names it, in place of the gcloud error.
+- **Standard access.** `StandardAccess` (`Sources/Zeus/StandardAccess.swift`) asks the workspace Zeus who may use Standard: `python3 scripts/zeus.py standard-access [--check] --json` (zeus references/eu-mode.md, "Standard access"), at each app start with the GitHub check before the first tab, and before each new tab (the check at most once an hour while Standard is closed; **Try Again** after a handover checks at once).
+  No `access/standard-mode.json`, or one with `"on": false`, changes nothing and runs no Python; a list that is on and gives no answer keeps Standard closed.
+  While Standard is closed to this person: the `Standard | EU` control, **Switch Tab to Standard…**, and **File > New Standard Chat** do not show; the first tab, new tabs, automation chats, and restored Standard tabs start in EU (a restored Standard tab resumes its chat in EU, or keeps a new EU chat when the resume fails); no Standard tab opens in place of an EU tab that can not start (missing EU setup, locked vault, empty restore); and the EU status page and the released handover show the access words with **Copy account name** in place of **Switch to Standard**.
+  The saved last mode stays on disk. A Standard tab runs `zeus --standard --no-open` when the newest installed Zeus Editor is build 234 or later (`package.json` `zeusEditorBuild`), because a restricted zeus starts EU without a mode flag; an older Zeus Editor stops at the flag, so it gets none.
 - **EU handover.** **Hand Over First…** at the switch of an EU tab to Standard opens the handover window (`Sources/Zeus/Handover.swift`).
   **Ask Zeus in this chat** sends the summary request to an EU tab, with the project that the tab shows.
   The app runs the handoff commands of `scripts/zeus.py` of the shared workspace `~/Code/zeus` with `--workspace ~/Code/zeus`.
@@ -667,6 +671,12 @@ the week pop-up with only the used days, and no bar for a Standard tab; Standard
 and the restore of both tabs after an app start, with the EU record in the app folder; the vault disk image and the old EU folders stay untouched.
 Then a new app run whose first chat page does not say "chat-ready" switches the mode of its tab before the hand-over: the page-load timer of the old page is ignored, and the new chat hands over only after its own page has loaded.
 Last, a tab where Zeus starts, and a tab that resumes its kept chat: the update waits for them and the mode switch asks first, but they run no task, so Cmd+W closes them at once and the quit asks nothing.
+
+`--standard-access` runs the Standard access scenario (`app/test/sim/standard-access.sh`, simple EU, a Zeus Editor of build 234, the list on):
+for the maintainer on the list, the start asks Zeus with the GitHub check, the first tab is Standard with `zeus --standard --no-open`, and the switch, **New Standard Chat**, and both tab menu items show;
+for a person not on the list, the kept Standard tab reopens as an EU tab that resumes its chat, every start is `zeus --eu`, the switch, **New Standard Chat**, and **Switch Tab to Standard…** are gone, **New Standard Chat** and **New Tab** start EU tabs, a switch to Standard is refused,
+the EU status page of a Google account without EU access has the access words, **Try again**, and **Copy account name** (the Google account) and no **Switch to Standard**, and a grant counts at the next check;
+last, an app start with the EU setup missing asks for the setup and opens no Standard tab.
 
 `--signin` runs the Google sign-in step of the setup (`app/test/sim/signin.sh`) with a simulated `gcloud` and simulated Google answers:
 the pop-ups ask if Google Cloud is set up with the Apolix email (**Not yet, open Google Cloud** opens the console and asks for the terms), offer a new try after a sign-in without the Cloud access box, and offer another account to an account without access;
