@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     var openingEU = false
     /// The question that shows now (a tab mode switch), which the debug test actions can answer.
     var openAlert: NSAlert?
+    /// The start asks Zeus who may use Standard before its first tabs: the tab requests of that wait run after them, and
+    /// a Dock click opens none, so that a start opens one first tab (`startZeus`).
+    private var afterFirstTabs: [() -> Void]?
     #if DEBUG
     /// The user's pasteboard before the paste test actions, given back by "test-pasteboard-restore".
     private var savedPasteboard: [NSPasteboardItem]?
@@ -141,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         UpdateCenter.shared.start(launchChecked: launchChecked, launchOutcome: launchOutcome)
         let firstSetup = setupNeeded
         // Who may use Standard decides the mode of the first tabs, so the app asks Zeus first, with the GitHub check.
+        afterFirstTabs = []
         StandardAccess.shared.refresh(.check) { [weak self] in
             guard let self else { return }
             if firstSetup {
@@ -149,9 +153,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
                 self.reopen(restore)
             } else {
                 // The first tab has the mode of the tab that the user used last (EU while Standard is closed to this person).
-                self.newChat(mode: ZeusMode.lastUsed)
+                self.startChat(mode: StandardAccess.shared.mode(ZeusMode.lastUsed), opened: nil)
             }
             Front.activate()
+            let waiting = self.afterFirstTabs ?? []
+            self.afterFirstTabs = nil
+            waiting.forEach { $0() }
             if let pending = self.pendingAutomationShow {
                 self.pendingAutomationShow = nil
                 self.showAutomationRun(automation: pending.automation, run: pending.run, euOnly: pending.euOnly)
@@ -192,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             UpdateWindow.shared.bringForward()
             return true
         }
-        if flag { return true }
+        if flag || afterFirstTabs != nil { return true }
         let alive = SessionManager.shared.sessions.filter(\.isAlive)
         if let setupWindow, setupWindow.model.isBusy {
             setupWindow.showWindow(nil)
@@ -383,10 +390,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// tab that can not start opens no Standard tab in its place, and neither does one while Standard is closed.
     func newChat(mode: ZeusMode, opened: ((ChatTab) -> Void)? = nil) {
         guard !lifecycle.app.blocksSessions, !openingEU else { return }
+        guard afterFirstTabs == nil else { afterFirstTabs?.append { [weak self] in self?.newChat(mode: mode, opened: opened) }; return }
         StandardAccess.shared.refresh(.checkWhenStale) { [weak self] in self?.startChat(mode: StandardAccess.shared.mode(mode), opened: opened) }
     }
 
-    private func startChat(mode: ZeusMode, opened: ((ChatTab) -> Void)?) {
+    /// A new tab now, in this mode (the caller applied `StandardAccess.mode`).
+    func startChat(mode: ZeusMode, opened: ((ChatTab) -> Void)?) {
         guard !lifecycle.app.blocksSessions, !openingEU, !LegacyReview.shared.deferChat({ [weak self] in self?.newChat(mode: mode, opened: opened) }) else { return }
         if mode == .eu {
             let standardFallback = opened == nil && chatTabs.isEmpty && !StandardAccess.shared.closed
@@ -430,7 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         Front.activate()
     }
 
-    private func makeTab(_ session: ZeusSession, restore: TabRestore.Tab? = nil) -> ChatTab {
+    func makeTab(_ session: ZeusSession, restore: TabRestore.Tab? = nil) -> ChatTab {
         let tab = ChatTab(session: session, restore: restore)
         tab.onClosed = { [weak self] closed in self?.chatTabs.removeAll { $0 === closed } }
         tab.onAsk = { [weak self] alert, window, completion in self?.ask(alert, on: window, completion: completion) }
@@ -448,11 +457,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             self.switchTab(tab, to: .standard)
         }
         tab.onEUError = { [weak self] tab, words in self?.showEUError(words, in: tab) }
+        tab.onStartEnded = { [weak self] tab, failed in self?.askAccessAfterStart(tab, failed: failed) }
         chatTabs.append(tab)
         return tab
     }
 
-    private func makeChatWindow() -> ChatWindowController {
+    func makeChatWindow() -> ChatWindowController {
         let window = ChatWindowController()
         window.onClosed = { [weak self] closed in self?.chatWindows.removeAll { $0 === closed } }
         chatWindows.append(window)
@@ -473,7 +483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// new Standard chat does. The run of an isolated EU rule (`euOnly`) goes only to an EU tab: the front one, or a new
     /// EU chat.
     private func showAutomationRun(automation: String, run: String, euOnly: Bool) {
-        guard case .running = lifecycle.app, !lifecycle.app.blocksSessions else {
+        guard case .running = lifecycle.app, !lifecycle.app.blocksSessions, afterFirstTabs == nil else {
             pendingAutomationShow = (automation, run, euOnly)
             return
         }
@@ -492,6 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// project, with the result in its message box.
     private func openAutomationChat(mode: ZeusMode, project: String, draft: String) {
         guard !lifecycle.app.blocksSessions, !openingEU else { return }
+        guard afterFirstTabs == nil else { afterFirstTabs?.append { [weak self] in self?.openAutomationChat(mode: mode, project: project, draft: draft) }; return }
         StandardAccess.shared.refresh(.checkWhenStale) { [weak self] in
             self?.startAutomationChat(mode: StandardAccess.shared.mode(mode), project: project, draft: draft)
         }
@@ -631,61 +642,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         alert.addButton(withTitle: "OK")
         if let window = chatWindows.last?.window { Front.beginSheet(alert, for: window) { _ in } }
         Trace.log("update: tabs open again after the failed update to \(version)")
-    }
-
-    /// Opens the kept tabs of an app start, each in its own mode. EU tabs need the EU vault: it opens first (Touch ID),
-    /// and its EU record fills the places of the EU tabs. When the vault stays locked, only the Standard tabs open, and the
-    /// user sees why; a record without a Standard tab then opens a new Standard tab. While Standard is closed to this person
-    /// every tab opens in EU (`reopenTabs`), so the EU start comes first, and no Standard tab opens when it can not start.
-    private func reopen(_ restore: TabRestore) {
-        if LegacyReview.shared.deferChat({ [weak self] in self?.reopen(restore) }) { return }
-        let closed = StandardAccess.shared.closed
-        guard restore.hasEU || closed else { reopenTabs(restore); return }
-        let euReady = { [weak self] in
-            guard let self else { return }
-            let full = restore.merged(with: TabRestore.takeEU())
-            Trace.log("restore: \(full.windows.flatMap(\.tabs).filter { $0.tabMode == .eu }.count) EU tabs ready")
-            self.reopenTabs(full)
-        }
-        if EUProfile.sessionsCanStart, EUSetup.missing().isEmpty { euReady(); return }
-        let standardOnly = restore.withoutEU
-        openEU(standardFallback: !closed && standardOnly.tabCount == 0) { [weak self] ready in
-            if ready { euReady(); return }
-            Trace.log("restore: EU tabs not opened: \(closed ? "EU can not start, and Standard is closed" : "the EU vault stays locked")")
-            if !closed, standardOnly.tabCount > 0 { self?.reopenTabs(standardOnly) }
-        }
-    }
-
-    /// Opens the kept tabs in their windows, each in its own mode, with their sessions resumed. An EU tab opens only
-    /// while the EU vault is open. While Standard is closed to this person, a Standard tab opens as an EU tab that resumes
-    /// the same chat (simple EU shares the Claude Code folder of Standard); when the resume fails, it keeps a new EU chat.
-    private func reopenTabs(_ restore: TabRestore) {
-        Trace.log("restore: \(restore.tabCount) tabs in \(restore.windows.count) windows")
-        for saved in restore.windows.reversed() {
-            let host = makeChatWindow()
-            let frame = NSRectFromString(saved.frame)
-            if frame.width > 0, frame.height > 0 { host.window?.setFrame(frame, display: false) }
-            var selected: ChatTab?
-            for kept in saved.tabs {
-                var state = kept
-                state.mode = StandardAccess.shared.mode(kept.tabMode)
-                // An EU chat resumes only in an EU tab, and only with the EU vault open (`reopen`).
-                guard state.tabMode == .standard || EUProfile.sessionsCanStart else { continue }
-                do {
-                    let session = try SessionManager.shared.start(mode: state.tabMode)
-                    Trace.log("session \(session.pid) started (restore, \(session.mode.rawValue))")
-                    let tab = makeTab(session, restore: state)
-                    host.add(tab)
-                    if state.selected { selected = tab }
-                } catch {
-                    Trace.log("session not started: \(error.localizedDescription)")
-                }
-            }
-            if let selected { host.select(selected) }
-            if host.tabs.isEmpty { host.window?.close() } else { Front.show(host.window) }
-        }
-        // EU while Standard is closed (`newChat`).
-        if chatTabs.isEmpty { newChat(mode: .standard) }
     }
 
     /// The key window, or the front window of the app while another app is active.

@@ -30,6 +30,17 @@ record('start', eu ? 'eu' : 'standard');
 let isolation = false;
 try { isolation = JSON.parse(fs.readFileSync(path.join(path.dirname(process.argv[1]), '..', 'eu-profile.json'), 'utf8')).isolation === true; } catch {}
 const isolatedEU = eu && isolation;
+// zeus-editor 234 and later (src/chat/cli.js): `--standard` while the Standard access list keeps Standard closed stops with
+// exit code 1. <state>/standard-turn-on is the maintainer's list arriving with the workspace update of this start: the list
+// file goes on and Zeus's answer (<state>/standard-access.json) becomes the one of that file, then the start is refused.
+if (process.argv.includes('--standard') && fs.existsSync(`${state}/standard-turn-on`)) {
+ fs.mkdirSync('access', {recursive: true});
+ fs.writeFileSync('access/standard-mode.json', JSON.stringify({schema_version: 1, on: true, accounts: []}));
+ fs.renameSync(`${state}/standard-turn-on`, `${state}/standard-access.json`);
+ record('standard-refused');
+ process.stderr.write('zeus: Zeus now runs in EU mode; ask Theo Henry for Standard access. (GitHub account sim-consultant is not on the Standard mode list)\n');
+ process.exit(1);
+}
 if (eu) {
  // zeus refuses EU mode with isolation without the open EU vault (zeus eu_mode: the marker in the EU state folder).
  if (isolatedEU && !fs.existsSync(path.join(os.homedir(), '.zeus', 'eu', '.zeus-vault'))) {

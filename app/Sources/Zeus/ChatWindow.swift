@@ -59,6 +59,8 @@ final class ChatTab: NSObject {
     func endSwitch() { lifecycle.endSwitch() }
     /// EU mode: the chat ended with a Vertex error that the user can act on; the words to show.
     var onEUError: ((ChatTab, String) -> Void)?
+    /// The start of the tab's session ended: true when it failed.
+    var onStartEnded: ((ChatTab, Bool) -> Void)?
 
     /// EU tab: the session cost of this tab's launch, from its chat page after each reply. Nil in Standard.
     private(set) var cost: EUCost?
@@ -177,7 +179,8 @@ final class ChatTab: NSObject {
     /// Switches the tab to the mode of `newSession` in a new chat (zeus `eu-mode.md`; the consultant's answer Q5: a new
     /// chat first). The old session ends; its chat stays in the history of its mode. The tab keeps its name, its place,
     /// and its terminal panel; the chat page is made again, because the web data of a page is fixed when it is made.
-    func switchSession(to newSession: ZeusSession) {
+    /// `keepRestore`: the new session resumes the kept chat of a tab whose start failed, in the new mode.
+    func switchSession(to newSession: ZeusSession, keepRestore: Bool = false) {
         let old = session
         // A new epoch: the callbacks of the old session and its page can not act on the tab. A close that checks or asks
         // about the old chat ends: the tab stays open with the new chat.
@@ -208,7 +211,7 @@ final class ChatTab: NSObject {
             loader.view.removeFromSuperview()
             self.loader = nil
         }
-        restore = nil
+        if keepRestore { restore?.mode = newSession.mode } else { restore = nil }
         cost = nil
 
         session = newSession
@@ -227,6 +230,7 @@ final class ChatTab: NSObject {
         case let .running(url):
             // A tab that an update opens again first resumes its Claude Code session, then shows the chat.
             guard apply(.chatURL(url, resume: resumesFirst)) else { return }
+            onStartEnded?(self, false)
             if case .resuming = lifecycle.phase {
                 loader?.setStatus("Opening the chat again…")
                 resumeSession(url: url)
@@ -237,6 +241,7 @@ final class ChatTab: NSObject {
             // Also again after the start failed: the status page then shows the note of the sign-in.
             guard apply(.startFailed) || lifecycle.phase == .failed || lifecycle.phase == .signingIn else { return }
             reportContinued(false)
+            onStartEnded?(self, true)
             if session.mode == .eu {
                 let failure = EUStartFailure(log: session.log, exitCode: session.exitCode)
                 Trace.log("eu start failed: \(session.pid) exit=\(session.exitCode.map(String.init) ?? "-") sign-in=\(failure.needsSignIn) \(failure.message)")

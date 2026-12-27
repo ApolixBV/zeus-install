@@ -7,13 +7,16 @@
 # check runs its test, in single quotes, with eval; ShellCheck does not see the variables in it.
 # shellcheck disable=SC2016,SC2034,SC2154
 
-# access_answer <allowed|closed>: what Zeus answers from now on, for the maintainer on the list or for a consultant who is not.
+# access_answer <allowed|granted|closed> [file]: what Zeus answers from now on (or what the file gets), for the maintainer on
+# the list, for a consultant whom the maintainer added to it, or for that consultant before.
 access_answer() {
   if [ "$1" = allowed ]; then
     printf '{"restricted": true, "allowed": true, "account": {"github_id": 231074612, "github_login": "theo-henry"}, "reason": null}\n'
+  elif [ "$1" = granted ]; then
+    printf '{"restricted": true, "allowed": true, "account": {"github_id": 98765432, "github_login": "sim-consultant"}, "reason": null}\n'
   else
     printf '{"restricted": true, "allowed": false, "account": {"github_id": 98765432, "github_login": "sim-consultant"}, "reason": "GitHub account sim-consultant is not on the Standard mode list"}\n'
-  fi >"$STATE/standard-access.json"
+  fi >"${2:-$STATE/standard-access.json}"
 }
 
 # menus_have <text>: the app writes the File menu items that show and the switch item of the last tab's menu, with this text.
@@ -45,8 +48,10 @@ PY
   # The mode that the user used last is Standard.
   defaults write "$PREFS_DOMAIN" zeusMode standard
 
-  # The maintainer, on the list: everything as before, and Standard tabs say --standard.
+  # The maintainer, on the list, whose GitHub confirmation is older than 24 hours: the start confirms it, then everything is
+  # as before, and Standard tabs say --standard.
   access_answer allowed
+  touch "$STATE/standard-access-unconfirmed"
   launch_app access-allowed ZEUS_APP_TEST_VAULT_AUTH=fail
   need "the app asks Zeus who may use Standard, with the GitHub check, before the first tab" \
     'wait_for "standard access: restricted=true allowed=true account=theo-henry (checked)" 30 && grep -q "\"standard-access\", \"--check\", \"--json\"" "$STATE/handoff.log"'
@@ -110,16 +115,37 @@ PY
   check "the status page has the access words, Try again and Copy account name, and no Switch to Standard" \
     'wait_for "test page: " 10 && page="$(grep "test page: " "$TRACE" | tail -1)" && printf "%s" "$page" | grep -q "Your Google account sim@example.com has no access to the EU project yet. Ask Theo Henry" && printf "%s" "$page" | grep -q "Try again" && printf "%s" "$page" | grep -q "Copy account name" && ! printf "%s" "$page" | grep -q "Switch to Standard"'
   shot access-3-status-page
+  # test-pasteboard keeps the pasteboard of the person who runs the test, and test-pasteboard-restore gives it back.
+  act "test-pasteboard:-"
   act 'test-post:"copy-account"'
-  check "Copy account name copies the Google account that the words name" 'wait_for "standard access: copied account sim@example.com" 10'
+  check "Copy account name puts the Google account that the words name on the pasteboard" \
+    'wait_for "standard access: copied account sim@example.com" 10 && [ "$(pbpaste)" = "sim@example.com" ]'
+  act test-pasteboard-restore
   rm -f "$STATE/eu-preflight"
 
-  # The maintainer adds this person to the list: the next ask with the GitHub check shows the switch again.
-  access_answer allowed
+  # The maintainer adds this person to the list: the next ask (Try again) shows the switch again, with no app update.
+  access_answer granted
   act test-access
-  check "after a grant, the next check opens Standard and the switch shows again" \
-    'wait_for "standard access: restricted=true allowed=true account=theo-henry (checked)" 20 && sleep 0.5 && ! mode_bar_has "switch=hidden"'
+  check "after a grant, the next ask opens Standard and the switch shows again" \
+    'wait_for "standard access: restricted=true allowed=true account=sim-consultant" 20 && sleep 0.5 && ! mode_bar_has "switch=hidden"'
   stop_app
+
+  # The list turns on during this person's own start: the app read no list, so the first tab starts zeus --standard, which
+  # zeus refuses once its workspace update brought the list. The tab starts again in EU and the switch goes.
+  rm -f "$workspace/access/standard-mode.json"
+  access_answer closed "$STATE/standard-turn-on"
+  launch_app access-turn-on ZEUS_APP_TEST_VAULT_AUTH=fail
+  need "with no list, the app asks Zeus nothing and the first tab is Standard" \
+    'wait_for "standard access: open (no list, or the list is off)" 30 && wait_for "session [0-9]* started (standard)" 30'
+  check "zeus refuses --standard, the app asks again, and the tab starts again in EU" \
+    'wait_file_has " standard-refused" "$STATE/sessions" 30 && wait_for "standard access: restricted=true allowed=false account=sim-consultant" 30 && wait_for "standard start failed, and Standard is closed: the tab starts again in EU" 20 && wait_for "session [0-9]* started (eu)" 20'
+  newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
+  sleep 1
+  check "one tab, now EU, and no Standard | EU switch" 'mode_bar_has "switch=hidden mode=eu" && mode_bar_has "tabs=eu"'
+  shot access-4-turn-on
+  stop_app
+  printf '{"schema_version": 1, "on": true, "accounts": [{"github_id": 231074612, "github_login": "theo-henry", "granted_at": "2026-12-23", "note": "Maintainer"}]}\n' \
+    >"$workspace/access/standard-mode.json"
 
   # No Standard tab in place of EU: the EU setup is missing (a Zeus Editor without its EU profile) at an app start.
   access_answer closed

@@ -1,7 +1,7 @@
 import AppKit
 
-/// The mode of the tabs: the `Standard | EU` switch of a tab, the EU start (the EU vault with isolation, the EU setup), the
-/// questions of the chat windows, and the handover window.
+/// The mode of the tabs: the `Standard | EU` switch of a tab, the kept tabs of a start in their modes, the EU start (the EU
+/// vault with isolation, the EU setup), the questions of the chat windows, and the handover window.
 extension AppDelegate {
     /// The `Standard | EU` control of the title bar, for the selected tab. A switch asks first (a new chat of the
     /// other mode in this tab; from EU it offers the handover first), opens the EU vault for EU (Touch ID), checks the tab
@@ -74,6 +74,60 @@ extension AppDelegate {
         }
     }
 
+    /// Opens the kept tabs of an app start, each in its own mode. EU tabs need the EU vault: it opens first (Touch ID),
+    /// and its EU record fills the places of the EU tabs. When the vault stays locked, only the Standard tabs open, and the
+    /// user sees why; a record without a Standard tab then opens a new Standard tab. While Standard is closed to this person
+    /// every tab opens in EU (`reopenTabs`), so the EU start comes first, and no Standard tab opens when it can not start.
+    func reopen(_ restore: TabRestore) {
+        if LegacyReview.shared.deferChat({ [weak self] in self?.reopen(restore) }) { return }
+        let closed = StandardAccess.shared.closed
+        guard restore.hasEU || closed else { reopenTabs(restore); return }
+        let euReady = { [weak self] in
+            guard let self else { return }
+            let full = restore.merged(with: TabRestore.takeEU())
+            Trace.log("restore: \(full.windows.flatMap(\.tabs).filter { $0.tabMode == .eu }.count) EU tabs ready")
+            self.reopenTabs(full)
+        }
+        if EUProfile.sessionsCanStart, EUSetup.missing().isEmpty { euReady(); return }
+        let standardOnly = restore.withoutEU
+        openEU(standardFallback: !closed && standardOnly.tabCount == 0) { [weak self] ready in
+            if ready { euReady(); return }
+            Trace.log("restore: EU tabs not opened: \(closed ? "EU can not start, and Standard is closed" : "the EU vault stays locked")")
+            if !closed, standardOnly.tabCount > 0 { self?.reopenTabs(standardOnly) }
+        }
+    }
+
+    /// Opens the kept tabs in their windows, each in its own mode, with their sessions resumed. An EU tab opens only
+    /// while the EU vault is open. While Standard is closed to this person, a Standard tab opens as an EU tab that resumes
+    /// the same chat (simple EU shares the Claude Code folder of Standard); when the resume fails, it keeps a new EU chat.
+    func reopenTabs(_ restore: TabRestore) {
+        Trace.log("restore: \(restore.tabCount) tabs in \(restore.windows.count) windows")
+        for saved in restore.windows.reversed() {
+            let host = makeChatWindow()
+            let frame = NSRectFromString(saved.frame)
+            if frame.width > 0, frame.height > 0 { host.window?.setFrame(frame, display: false) }
+            var selected: ChatTab?
+            for kept in saved.tabs {
+                var state = kept
+                state.mode = StandardAccess.shared.mode(kept.tabMode)
+                // An EU chat resumes only in an EU tab, and only with the EU vault open (`reopen`).
+                guard state.tabMode == .standard || EUProfile.sessionsCanStart else { continue }
+                do {
+                    let session = try SessionManager.shared.start(mode: state.tabMode)
+                    Trace.log("session \(session.pid) started (restore, \(session.mode.rawValue))")
+                    let tab = makeTab(session, restore: state)
+                    host.add(tab)
+                    if state.selected { selected = tab }
+                } catch {
+                    Trace.log("session not started: \(error.localizedDescription)")
+                }
+            }
+            if let selected { host.select(selected) }
+            if host.tabs.isEmpty { host.window?.close() } else { Front.show(host.window) }
+        }
+        if chatTabs.isEmpty { startChat(mode: StandardAccess.shared.mode(.standard), opened: nil) }
+    }
+
     /// EU sessions start only while the EU vault is open (`EUVault`): the EU Claude Code folder, the EU chats, and EU data
     /// are in it. This opens it after Touch ID, and makes it on the first use of EU mode; then it checks the EU setup in
     /// it (the Zeus plugins of EU mode). `completion(true)`: EU sessions can start. Otherwise the user sees why. With
@@ -132,7 +186,8 @@ extension AppDelegate {
         guard !StandardAccess.shared.closed else { Trace.log("mode: no standard instead of eu: Standard is closed"); return }
         Trace.log("mode: standard instead of eu")
         ZeusMode.lastUsed = .standard
-        newChat(mode: .standard)
+        // At once, not through `newChat`: the question that follows needs this tab's window.
+        startChat(mode: StandardAccess.shared.mode(.standard), opened: nil)
     }
 
     /// Like a close: a tab where Zeus works or that has unsent text asks once more.
@@ -155,7 +210,8 @@ extension AppDelegate {
     }
 
     /// Starts the session of the other mode and gives it to the tab; the tab ends its old session.
-    private func performSwitch(_ tab: ChatTab, to target: ZeusMode) {
+    /// `keepRestore`: the tab resumes its kept chat in the new session (`askAccessAfterStart`).
+    private func performSwitch(_ tab: ChatTab, to target: ZeusMode, keepRestore: Bool = false) {
         guard chatTabs.contains(where: { $0 === tab }) else { endSwitch(tab, "tab closed"); return }
         guard target == .standard || EUProfile.sessionsCanStart else { endSwitch(tab, "eu vault locked"); return }
         guard target == .eu || !StandardAccess.shared.closed else { endSwitch(tab, "standard closed"); return }
@@ -165,7 +221,7 @@ extension AppDelegate {
             if target == .eu { Preferences.euClipboardNoteShown = true }
             if handoverTab === tab, target == .standard { handoverWindow?.window?.close() }
             let oldPID = tab.session.pid
-            tab.switchSession(to: session)
+            tab.switchSession(to: session, keepRestore: keepRestore)
             if tab.host?.selectedTab === tab { ZeusMode.lastUsed = target }
             // The trace names the tab by the session that it had when the switch was asked.
             endSwitch(tab, "now \(target.rawValue)", pid: oldPID)
@@ -177,6 +233,21 @@ extension AppDelegate {
             alert.informativeText = error.localizedDescription
             alert.addButton(withTitle: "OK")
             ask(alert, on: tab.host?.window) { _ in }
+        }
+    }
+
+    /// A start of a tab ended, running or failed: the app asks Zeus again, because zeus's own start can bring the Standard
+    /// access list with its workspace update after the app read it. A Standard start that failed while Standard is now
+    /// closed (zeus refused --standard) starts again in EU in the same tab, on its kept chat.
+    func askAccessAfterStart(_ tab: ChatTab, failed: Bool) {
+        StandardAccess.shared.refresh(.checkWhenStale) { [weak self, weak tab] in
+            guard let self, let tab, failed, tab.mode == .standard, StandardAccess.shared.closed, !self.lifecycle.app.blocksSessions,
+                  self.chatTabs.contains(where: { $0 === tab }), EUSetup.missing().isEmpty, tab.beginSwitch() else { return }
+            Trace.log("tab mode: \(tab.session.pid) standard start failed, and Standard is closed: the tab starts again in EU")
+            self.refreshModeViews()
+            self.openEU(standardFallback: false) { ready in
+                if ready { self.performSwitch(tab, to: .eu, keepRestore: true) } else { self.endSwitch(tab, "eu vault not opened") }
+            }
         }
     }
 

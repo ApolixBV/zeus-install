@@ -54,7 +54,7 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
 - **Setup window.** The first start runs the bundled `install.sh` in app mode in a hidden terminal.
   `install.sh --check` ticks the steps that are already done. The window shows the installer output,
   an Accept button for the Anaconda license, the GitHub one-time code, a link for the Claude login, and a field for any other answer.
-- **Chat window.** A click on the app runs `~/.local/bin/zeus --no-open` in `~/Code/zeus` in a hidden terminal,
+- **Chat window.** A click on the app runs `~/.local/bin/zeus --no-open` (`zeus --standard --no-open` with a Zeus Editor that takes it, `zeus --eu --no-open` in an EU tab) in `~/Code/zeus` in a hidden terminal,
   reads the `Zeus chat: <url>` line, and shows that page. If `zeus` stops before the page opens, the window shows its output
   with **Try again** and **Run the Zeus Setup**.
 - **Tabs.** Cmd+T (or its shortcut in the settings) opens a tab with its own `zeus` session and chat.
@@ -101,7 +101,8 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
   When EU mode does not start, the tab shows the `zeus:` message with **Sign in to Google Cloud** (it runs the gcloud sign-in in the tab's terminal),
   **Run the Zeus setup**, **Try again**, and **Switch to Standard**. An `eu-error:` message (Vertex AI 403, 404, or 429) shows a question with the fix.
   When gcloud refuses the EU project as the quota project of the sign-in for a missing permission (no Service Usage Consumer role), the tab shows the 403 access message, with the Google account when gcloud names it, in place of the gcloud error.
-- **Standard access.** `StandardAccess` (`Sources/Zeus/StandardAccess.swift`) asks the workspace Zeus who may use Standard: `python3 scripts/zeus.py standard-access [--check] --json` (zeus references/eu-mode.md, "Standard access"), at each app start with the GitHub check before the first tab, and before each new tab (the check at most once an hour while Standard is closed; **Try Again** after a handover checks at once).
+- **Standard access.** `StandardAccess` (`Sources/Zeus/StandardAccess.swift`) asks the workspace Zeus who may use Standard: `python3 scripts/zeus.py standard-access [--check] --json` (zeus references/eu-mode.md, "Standard access"), at each app start with the GitHub check before the first tab, before each new tab, and when a tab's start ends (the check at most once an hour while Standard is closed; **Try Again** after a handover checks at once).
+  The ask at the end of a start catches a list that zeus's own workspace update brought: zeus then refuses `--standard`, and the tab starts again in EU on its kept chat.
   No `access/standard-mode.json`, or one with `"on": false`, changes nothing and runs no Python; a list that is on and gives no answer keeps Standard closed.
   While Standard is closed to this person: the `Standard | EU` control, **Switch Tab to Standard…**, and **File > New Standard Chat** do not show; the first tab, new tabs, automation chats, and restored Standard tabs start in EU (a restored Standard tab resumes its chat in EU, or keeps a new EU chat when the resume fails); no Standard tab opens in place of an EU tab that can not start (missing EU setup, locked vault, empty restore); and the EU status page and the released handover show the access words with **Copy account name** in place of **Switch to Standard**.
   The saved last mode stays on disk. A Standard tab runs `zeus --standard --no-open` when the newest installed Zeus Editor is build 234 or later (`package.json` `zeusEditorBuild`), because a restricted zeus starts EU without a mode flag; an older Zeus Editor stops at the flag, so it gets none.
@@ -675,7 +676,8 @@ Last, a tab where Zeus starts, and a tab that resumes its kept chat: the update 
 `--standard-access` runs the Standard access scenario (`app/test/sim/standard-access.sh`, simple EU, a Zeus Editor of build 234, the list on):
 for the maintainer on the list, the start asks Zeus with the GitHub check, the first tab is Standard with `zeus --standard --no-open`, and the switch, **New Standard Chat**, and both tab menu items show;
 for a person not on the list, the kept Standard tab reopens as an EU tab that resumes its chat, every start is `zeus --eu`, the switch, **New Standard Chat**, and **Switch Tab to Standard…** are gone, **New Standard Chat** and **New Tab** start EU tabs, a switch to Standard is refused,
-the EU status page of a Google account without EU access has the access words, **Try again**, and **Copy account name** (the Google account) and no **Switch to Standard**, and a grant counts at the next check;
+the EU status page of a Google account without EU access has the access words, **Try again**, and **Copy account name** (the Google account on the pasteboard) and no **Switch to Standard**, and a grant counts at the next ask;
+when the list turns on during the start (the simulated zeus brings it and refuses `--standard`), the tab starts again in EU and the switch goes;
 last, an app start with the EU setup missing asks for the setup and opens no Standard tab.
 
 `--signin` runs the Google sign-in step of the setup (`app/test/sim/signin.sh`) with a simulated `gcloud` and simulated Google answers:

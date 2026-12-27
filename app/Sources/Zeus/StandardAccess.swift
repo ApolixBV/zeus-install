@@ -17,14 +17,13 @@ final class StandardAccess: ObservableObject {
         var allowed: Bool
         /// The GitHub account that Zeus confirmed, when it has one: the name the maintainer puts on the list.
         var githubLogin: String?
-        var reason: String?
     }
 
-    /// How much an ask does: `status` reads the stored answer (files only); `check` also asks the GitHub CLI who is
-    /// signed in when the stored answer does not allow Standard (a listed person whose confirmation is older than 24
-    /// hours); `checkWhenStale` checks only when the app has not checked for an hour, so a new tab of a person who is not
-    /// listed does not wait on GitHub each time.
-    enum Ask { case status, check, checkWhenStale }
+    /// How much an ask does: both read the stored answer (files only); `check` also asks the GitHub CLI who is signed in
+    /// when the stored answer does not allow Standard (a listed person whose confirmation is older than 24 hours);
+    /// `checkWhenStale` does that only when the app has not checked for an hour, so a new tab of a person who is not listed
+    /// does not wait on GitHub each time.
+    enum Ask { case check, checkWhenStale }
 
     static let shared = StandardAccess()
     static let changed = Notification.Name("ZeusStandardAccessChanged")
@@ -47,13 +46,11 @@ final class StandardAccess: ObservableObject {
         self.workspace = workspace
         // Until the first ask answers, a list that is on keeps Standard closed.
         answer = Self.listIsOff(workspace) ? nil
-            : Answer(restricted: true, allowed: false, githubLogin: nil, reason: "Zeus has not checked who may use Standard mode yet")
+            : Answer(restricted: true, allowed: false, githubLogin: nil)
     }
 
     /// Standard is closed to this person: the app offers only EU.
     var closed: Bool { answer.map { $0.restricted && !$0.allowed } ?? false }
-    /// The list is on, so zeus without a mode flag starts EU: a Standard tab must say `--standard`.
-    var restricted: Bool { answer?.restricted ?? false }
 
     /// The mode a new or reopened tab gets: EU while Standard is closed.
     func mode(_ wanted: ZeusMode) -> ZeusMode { closed ? .eu : wanted }
@@ -119,51 +116,25 @@ final class StandardAccess: ObservableObject {
     private static func read(workspace: String, check: Bool) -> (Answer?, Bool) {
         guard !listIsOff(workspace) else { return (nil, false) }
         guard let status = run(workspace, ["standard-access", "--json"], timeout: statusTimeout) else {
-            return (Answer(restricted: true, allowed: false, githubLogin: nil,
-                           reason: "Zeus could not check who may use Standard mode (python3 scripts/zeus.py standard-access)"), false)
+            return (Answer(restricted: true, allowed: false, githubLogin: nil), false)
         }
         guard check, status.restricted, !status.allowed else { return (status, false) }
         return (run(workspace, ["standard-access", "--check", "--json"], timeout: checkTimeout) ?? status, true)
     }
 
-    /// `python3 -E -s <workspace>/scripts/zeus.py --workspace <workspace> <arguments>`, as the app runs the other Zeus
-    /// commands (`HandoffCLI`), with a time limit. Nil for no answer: a failed start, a time out, an exit code that is not
-    /// 0, or output that is not the answer.
+    /// The answer of `zeus.py standard-access` (`ZeusPythonRunner`, as the integrations run Zeus), or nil for none: a
+    /// failed start, a time out, an exit code that is not 0, or output that is not the answer. A failed --check still
+    /// answers with the stored answer (and check_error), so it counts like the status.
     private static func run(_ workspace: String, _ arguments: [String], timeout: TimeInterval) -> Answer? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["python3", "-E", "-s", workspace + "/scripts/zeus.py", "--workspace", workspace] + arguments
-        process.currentDirectoryURL = URL(fileURLWithPath: workspace)
-        var env = ShellEnvironment.make()
-        for key in env.keys where key.hasPrefix("CLAUDE_") || key.hasPrefix("ANTHROPIC_") || key == "ZEUS_MODE" { env.removeValue(forKey: key) }
-        process.environment = env
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        let ended = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in ended.signal() }
-        do { try process.run() } catch { return nil }
-        var data = Data()
-        let read = DispatchGroup()
-        read.enter()
-        DispatchQueue.global(qos: .utility).async {
-            data = output.fileHandleForReading.readDataToEndOfFile()
-            read.leave()
-        }
-        if ended.wait(timeout: .now() + timeout) == .timedOut {
+        let runner = ZeusPythonRunner(workspace: workspace, environment: { ShellEnvironment.make() }, euProfileFile: { nil })
+        guard let (code, data) = runner.run(arguments, timeout: timeout) else {
             Trace.log("standard access: zeus \(arguments.joined(separator: " ")) gave no answer in \(Int(timeout)) s")
-            process.terminate()
             return nil
         }
-        // A child that outlives Python (the GitHub CLI) can hold the pipe open: the answer is complete at Python's exit.
-        guard read.wait(timeout: .now() + 2) == .success, process.terminationStatus == 0,
-              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+        guard code == 0, let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let restricted = object["restricted"] as? Bool, let allowed = object["allowed"] as? Bool else { return nil }
-        let login = (object["account"] as? [String: Any])?["github_login"] as? String
-        // With --check, check_error says why GitHub gave no answer; the other keys still describe the stored answer.
-        return Answer(restricted: restricted, allowed: allowed, githubLogin: login,
-                      reason: object["check_error"] as? String ?? object["reason"] as? String)
+        return Answer(restricted: restricted, allowed: allowed,
+                      githubLogin: (object["account"] as? [String: Any])?["github_login"] as? String)
     }
 }
 
