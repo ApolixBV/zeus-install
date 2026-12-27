@@ -216,7 +216,7 @@ extension AppDelegate {
         guard target == .standard || EUProfile.sessionsCanStart else { endSwitch(tab, "eu vault locked"); return }
         guard target == .eu || !StandardAccess.shared.closed else { endSwitch(tab, "standard closed"); return }
         do {
-            let session = try SessionManager.shared.start(mode: target)
+            let session = try SessionManager.shared.start(mode: target, project: keepRestore ? tab.keptProjectWithoutChat : nil)
             Trace.log("session \(session.pid) started (\(session.mode.rawValue))")
             if target == .eu { Preferences.euClipboardNoteShown = true }
             if handoverTab === tab, target == .standard { handoverWindow?.window?.close() }

@@ -95,7 +95,17 @@ final class ChatTab: NSObject {
 
         listen(to: session)
         render()
+        NotificationCenter.default.addObserver(self, selector: #selector(standardAccessChanged), name: StandardAccess.changed, object: nil)
     }
+
+    /// A failed EU page drawn with an older Standard access answer offers what that answer allowed: it is drawn again.
+    @objc private func standardAccessChanged() {
+        if case .failed = session.state, session.mode == .eu { render() }
+    }
+
+    /// The project of a kept state that has no chat to resume (an automation's "Continue in a new chat"): a new session of
+    /// this tab starts in it.
+    var keptProjectWithoutChat: String? { restore?.sessionID == nil ? restore?.project : nil }
 
     private func listen(to session: ZeusSession) {
         session.onStateChange = { [weak self, weak session] _ in

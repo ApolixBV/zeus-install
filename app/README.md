@@ -675,7 +675,7 @@ Last, a tab where Zeus starts, and a tab that resumes its kept chat: the update 
 
 `--standard-access` runs the Standard access scenario (`app/test/sim/standard-access.sh`, simple EU, a Zeus Editor of build 234, the list on):
 for the maintainer on the list, the start asks Zeus with the GitHub check, the first tab is Standard with `zeus --standard --no-open`, and the switch, **New Standard Chat**, and both tab menu items show;
-for a person not on the list, the kept Standard tab reopens as an EU tab that resumes its chat, every start is `zeus --eu`, the switch, **New Standard Chat**, and **Switch Tab to Standard…** are gone, **New Standard Chat** and **New Tab** start EU tabs, a switch to Standard is refused,
+for a person not on the list, the kept Standard tabs reopen as EU tabs that resume their chats (one whose resume fails keeps a new EU chat), every start is `zeus --eu`, the switch, **New Standard Chat**, and **Switch Tab to Standard…** are gone, **New Standard Chat**, **New Tab**, and **Continue in a new chat** of a Standard rule start EU tabs (the last in the rule's project), a switch to Standard is refused, the saved last mode stays Standard,
 the EU status page of a Google account without EU access has the access words, **Try again**, and **Copy account name** (the Google account on the pasteboard) and no **Switch to Standard**, and a grant counts at the next ask;
 when the list turns on during the start (the simulated zeus brings it and refuses `--standard`), the tab starts again in EU and the switch goes;
 last, an app start with the EU setup missing asks for the setup and opens no Standard tab.

@@ -67,26 +67,35 @@ PY
   need "New EU Chat starts an EU tab" 'wait_for "session [0-9]* started (eu)" 20 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
   eu_pid="$(last_pid)"
   check "the EU tab's menu offers Switch Tab to Standard" 'menus_have "tab=Switch Tab to Standard…" && mode_bar_has "tabs=standard,eu"'
+  act test-new-standard-chat
+  need "New Standard Chat starts a second Standard tab" 'wait_count "started (standard)" 2 20 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
+  lost_pid="$(last_pid)"
   standard_chat="$(grep "^$standard_pid session " "$STATE/sessions" | tail -1 | awk '{print $3}')"
   eu_chat="$(grep "^$eu_pid session " "$STATE/sessions" | tail -1 | awk '{print $3}')"
+  lost_chat="$(grep "^$lost_pid session " "$STATE/sessions" | tail -1 | awk '{print $3}')"
   act test-keep-tabs-and-quit
-  check "the app keeps the Standard tab and the EU tab, as an update does, and quits" 'wait_for "restore: kept 2 tabs" 20'
+  check "the app keeps the two Standard tabs and the EU tab, as an update does, and quits" 'wait_for "restore: kept 3 tabs" 20'
   local waited=0
   while kill -0 "$APP_PID" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 0.5; waited=$((waited + 1)); done
 
-  # The list does not name this person: the kept Standard tab reopens as an EU tab on the same chat.
+  # The list does not name this person: the kept Standard tabs reopen as EU tabs on the same chat; the resume of the second
+  # one fails (its chat is gone), so it keeps a new EU chat. The mode used last is Standard again.
   access_answer closed
+  printf '%s\n' "$lost_chat" >"$STATE/resume-fails"
+  defaults write "$PREFS_DOMAIN" zeusMode standard
   launch_app access-closed ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
   need "the app asks Zeus again, and Standard is closed" 'wait_for "standard access: restricted=true allowed=false account=sim-consultant (checked)" 30'
-  check "both kept tabs open again as EU tabs, and no Standard session starts" \
-    'wait_for "restore: 2 tabs in 1 windows" 30 && wait_count "started (restore, eu)" 2 20 && ! grep -q "started (restore, standard)" "$TRACE"'
-  check "the Standard tab resumes its chat in EU, and the EU tab its own" \
+  check "the three kept tabs open again as EU tabs, and no Standard session starts" \
+    'wait_for "restore: 3 tabs in 1 windows" 30 && wait_count "started (restore, eu)" 3 20 && ! grep -q "started (restore, standard)" "$TRACE"'
+  check "the first Standard tab resumes its chat in EU, and the EU tab its own" \
     'wait_file_has " resume $standard_chat" "$STATE/sessions" 30 && wait_file_has " resume $eu_chat" "$STATE/sessions" 30'
+  check "the second Standard tab, whose resume fails, keeps a new EU chat" \
+    'wait_for "restore: [0-9]* resume=$lost_chat not resumed" 30 && wait_file_has " resume-failed $lost_chat" "$STATE/sessions" 5'
   check "every session of this app start is zeus --eu" \
-    'n="$(grep -c "\"args\":\[\"--eu\",\"--no-open\"\]" "$STATE/zeus-starts")" && [ "$n" -ge 3 ] && [ "$(grep -c "\"args\":\[\"--standard\"" "$STATE/zeus-starts")" = 1 ]'
+    'n="$(grep -c "\"args\":\[\"--eu\",\"--no-open\"\]" "$STATE/zeus-starts")" && [ "$n" -ge 4 ] && [ "$(grep -c "\"args\":\[\"--standard\"" "$STATE/zeus-starts")" = 2 ]'
   newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
   sleep 1
-  check "the title bar shows no Standard | EU switch" 'mode_bar_has "switch=hidden mode=eu" && mode_bar_has "tabs=eu,eu"'
+  check "the title bar shows no Standard | EU switch, and the three tabs are EU" 'mode_bar_has "switch=hidden mode=eu" && mode_bar_has "tabs=eu,eu,eu"'
   check "File has no New Standard Chat, and the tab menu has no Switch Tab to Standard" \
     'menus_have "file=New Tab,New Chat,New EU Chat," && menus_have "tab=-" && ! menus_have "Standard"'
   shot access-2-closed
@@ -100,6 +109,19 @@ PY
   act new-chat
   check "New Tab starts an EU tab, though Standard is the mode used last" \
     'wait_starts_file $((starts + 2)) && tail -1 "$STATE/zeus-starts" | grep -q "\"args\":\[\"--eu\",\"--no-open\"\]"'
+  newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
+  sleep 1
+  # Continue in a new chat of a run of a Standard rule.
+  cat >"$SANDBOX/Library/Application Support/Zeus/automations.json" <<'JSON'
+{"version":1,"automations":[{"id":"a-5170abcd","name":"Sim job health","type":"job-health","project":"demo-o2c","mode":"standard",
+ "enabled":false,"revision":1,"createdAt":"2026-12-01T09:00:00+01:00","notify":"always","settings":{},
+ "schedule":{"kind":"interval","hours":24}}]}
+JSON
+  act 'test-post:{"type":"automation-open-chat","automation":"a-5170abcd","run":"r-20261227T101500Z-a1b2"}'
+  check "Continue in a new chat of a Standard rule starts an EU tab in the rule's project" \
+    'wait_for "automations: chat [0-9]* started in demo-o2c (eu)" 20 &&
+    chat_pid="$(grep -o "automations: chat [0-9]* started in demo-o2c" "$TRACE" | tail -1 | awk "{print \$3}")" &&
+    wait_file_has "\"pid\":$chat_pid,\"args\":\[\"--eu\",\"--no-open\",\"--project\",\"demo-o2c\"\]" "$STATE/zeus-starts" 20'
   newest_page_loaded "$PAGE_LOAD_LIMIT" >/dev/null || true
   sleep 1
   act test-mode:standard
@@ -129,11 +151,14 @@ PY
   check "after a grant, the next ask opens Standard and the switch shows again" \
     'wait_for "standard access: restricted=true allowed=true account=sim-consultant" 20 && sleep 0.5 && ! mode_bar_has "switch=hidden"'
   stop_app
+  rm -f "$STATE/resume-fails"
 
   # The list turns on during this person's own start: the app read no list, so the first tab starts zeus --standard, which
   # zeus refuses once its workspace update brought the list. The tab starts again in EU and the switch goes.
   rm -f "$workspace/access/standard-mode.json"
   access_answer closed "$STATE/standard-turn-on"
+  check "no start of this person while Standard was closed saved EU as the mode used last" \
+    '[ "$(defaults read "$PREFS_DOMAIN" zeusMode)" = standard ]'
   launch_app access-turn-on ZEUS_APP_TEST_VAULT_AUTH=fail
   need "with no list, the app asks Zeus nothing and the first tab is Standard" \
     'wait_for "standard access: open (no list, or the list is off)" 30 && wait_for "session [0-9]* started (standard)" 30'

@@ -274,6 +274,10 @@ const control = net.createServer((socket) => {
     reply({ok:true,result:{id:message.send_id}});
    }
    else if (message.op === 'restart') {
+    // <state>/resume-fails names a chat whose resume fails, as for a chat that Claude Code no longer has.
+    let lost = '';
+    try { lost = fs.readFileSync(`${state}/resume-fails`, 'utf8').trim(); } catch {}
+    if (lost && message.resume === lost) { record('resume-failed', lost); reply({ok:false,error:`No conversation found with session ID: ${lost}`}); continue; }
     if (typeof message.resume === 'string') { sessionId = message.resume; record('resume', sessionId); }
     terminalDraft = '';
     // With <state>/slow-resume at the restart, the resume takes that many ms more (a tab that stays in "resuming").
