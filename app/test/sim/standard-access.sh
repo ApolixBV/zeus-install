@@ -178,8 +178,7 @@ JSON
   access_answer closed
   cp "$plugin/eu-profile.json" "$WORK/eu-profile.json"
   rm -f "$plugin/eu-profile.json"
-  printf '{"version": "0.0.0-dev", "createdAt": "%s", "id": "%s", "windows": [{"frame": "{{200, 200}, {900, 700}}", "tabs": [{"mode": "standard", "sessionID": "%s", "terminalVisible": false, "selected": true}]}]}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uuidgen)" "$standard_chat" >"$SANDBOX/Library/Application Support/Zeus/restore.json"
+  write_kept_standard_tab
   # The question shows alone (no window), in a modal loop where the test's notifications do not arrive: the app presses
   # its Cancel itself (test-modal-answers), sent while the late access answer holds the start.
   printf '3\n' >"$STATE/standard-access-slow"
@@ -192,17 +191,45 @@ JSON
     'wait_for "mode: EU setup missing: a Zeus Editor with EU mode" 30 && wait_for "test alert: modal -> 1" 10 && sleep 2 && ! grep -q "session [0-9]* started" "$TRACE" && ! grep -q "standard instead of eu" "$TRACE"'
   check "the kept Standard tab waits for EU, and is not dropped" 'wait_for "restore: 1 tabs held until EU can start" 10'
   # The setup brings the EU profile back; the next new tab opens the kept tab in EU on its chat, in place of a new one.
-  # It is asked twice while the access answer is late, as a second Dock click with no window does: one tab opens.
+  # It is asked twice while the access answer is late, as a second Dock click with no window does, and an automation
+  # banner is clicked in that time: one tab opens, and it shows the run of the banner.
   cp "$WORK/eu-profile.json" "$plugin/eu-profile.json"
   printf '2\n' >"$STATE/standard-access-slow"
   act new-chat
   act new-chat
+  act "test-automation-banner-click:a-5170abcd/r-20261228T120000Z-c3d4"
   check "after the EU setup, New Tab opens the kept tab as an EU tab on the same chat" \
     'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, eu)" 20 && wait_sessions_count " resume $standard_chat" $((resumes + 1))'
   check "a second request while the first waits for the access answer opens no second tab" \
     'wait_for "new chat: one is on its way already" 10 && sleep 3 && [ "$(grep -c "session [0-9]* started" "$TRACE")" = 1 ]'
+  check "the banner clicked in that time shows its run in the tab that opened" 'wait_for "automations: show run r-20261228T120000Z-c3d4" 10'
   rm -f "$STATE/standard-access-slow"
   stop_app
+
+  # The same start, and the maintainer adds this person to the list while the EU setup is still missing: the next New Tab
+  # opens the waiting tab, now as a Standard tab on its chat.
+  rm -f "$plugin/eu-profile.json"
+  write_kept_standard_tab
+  printf '3\n' >"$STATE/standard-access-slow"
+  launch_app access-held-grant ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  wait_for "launched: " 20 >/dev/null && sleep 0.5
+  act "test-modal-answers:1"
+  check "the kept tab waits again while EU can not start" 'wait_for "restore: 1 tabs held until EU can start" 30'
+  rm -f "$STATE/standard-access-slow"
+  access_answer granted
+  act test-access
+  wait_for "standard access: restricted=true allowed=true account=sim-consultant" 20 >/dev/null
+  act new-chat
+  check "after a grant, New Tab opens the waiting tab as a Standard tab" \
+    'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, standard)" 20 && [ "$(grep -c "session [0-9]* started" "$TRACE")" = 1 ]'
+  stop_app
+  cp "$WORK/eu-profile.json" "$plugin/eu-profile.json"
+}
+
+# write_kept_standard_tab: the record of one kept Standard tab on the first chat, as an update writes it (TabRestore).
+write_kept_standard_tab() {
+  printf '{"version": "0.0.0-dev", "createdAt": "%s", "id": "%s", "windows": [{"frame": "{{200, 200}, {900, 700}}", "tabs": [{"mode": "standard", "sessionID": "%s", "terminalVisible": false, "selected": true}]}]}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uuidgen)" "$standard_chat" >"$SANDBOX/Library/Application Support/Zeus/restore.json"
 }
 
 # wait_starts_file <count>: waits until the simulated zeus has started that many sessions in all (zeus-starts).

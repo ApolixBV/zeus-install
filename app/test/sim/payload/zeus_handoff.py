@@ -10,7 +10,8 @@ finding. Each call is logged in $ZEUS_SIM_STATE/handoff.log with the script path
 that matters (the app runs it outside Claude, in the workspace ~/Code/zeus that EU and Standard share).
 
 Test switches in $ZEUS_SIM_STATE: `standard-access.json` is the answer of `standard-access`, and
-`standard-access-unconfirmed` makes its answer without --check unconfirmed; `scan-project` makes the scan
+`standard-access-unconfirmed` makes its answer without --check unconfirmed, and `standard-access-slow` holds a number of seconds
+that each answer comes late; `scan-project` makes the scan
 answer name that project (a forged answer); `mask-fails` makes the next mask fail after it masked the first group.
 """
 import hashlib

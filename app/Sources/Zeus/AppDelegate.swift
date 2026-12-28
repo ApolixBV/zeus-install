@@ -391,7 +391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     func newChat(mode: ZeusMode, opened: ((ChatTab) -> Void)? = nil) {
         guard !lifecycle.app.blocksSessions, !openingEU else { return }
         guard afterFirstTabs == nil else { afterFirstTabs?.append { [weak self] in self?.newChat(mode: mode, opened: opened) }; return }
-        whenAccessAnswered { [weak self] in if opened != nil || self?.reopenHeldTabs() == false { self?.startChat(mode: StandardAccess.shared.mode(mode), opened: opened) } }
+        whenAccessAnswered(once: opened == nil) { [weak self] in if opened != nil || self?.reopenHeldTabs() == false { self?.startChat(mode: StandardAccess.shared.mode(mode), opened: opened) } }
     }
 
     /// A new tab now, in this mode (the caller applied `StandardAccess.mode`).
@@ -477,13 +477,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     // MARK: Automations
 
     /// A banner click of an automation run before Zeus started (the update check at launch): shown after the start.
-    private var pendingAutomationShow: (automation: String, run: String, euOnly: Bool)?
+    var pendingAutomationShow: (automation: String, run: String, euOnly: Bool)?
 
     /// A banner click of an automation run: the front chat tab opens the results page at that run; with no chat tab, a
     /// new Standard chat does. The run of an isolated EU rule (`euOnly`) goes only to an EU tab: the front one, or a new
     /// EU chat.
-    private func showAutomationRun(automation: String, run: String, euOnly: Bool) {
-        guard case .running = lifecycle.app, !lifecycle.app.blocksSessions, afterFirstTabs == nil else {
+    func showAutomationRun(automation: String, run: String, euOnly: Bool) {
+        guard case .running = lifecycle.app, !lifecycle.app.blocksSessions, afterFirstTabs == nil, !(chatTabs.isEmpty && Self.chatsAsked > 0) else {
             pendingAutomationShow = (automation, run, euOnly)
             return
         }
