@@ -88,7 +88,7 @@ extension AppDelegate {
             Trace.log("restore: \(full.windows.flatMap(\.tabs).filter { $0.tabMode == .eu }.count) EU tabs ready")
             self.reopenTabs(full)
         }
-        if EUProfile.sessionsCanStart, EUSetup.missing().isEmpty { euReady(); return }
+        if euCanStart { euReady(); return }
         let standardOnly = restore.withoutEU
         openEU(standardFallback: !closed && standardOnly.tabCount == 0) { [weak self] ready in
             if ready { euReady(); return }
@@ -109,7 +109,7 @@ extension AppDelegate {
         StandardAccess.shared.refresh(.checkWhenStale) { [weak self] in
             Self.chatsAsked -= 1
             start()
-            guard let self, Self.chatsAsked == 0, self.afterFirstTabs == nil, let pending = self.pendingAutomationShow else { return }
+            guard let self, Self.chatsAsked == 0, let pending = self.pendingAutomationShow else { return }
             self.pendingAutomationShow = nil
             self.showAutomationRun(automation: pending.automation, run: pending.run, euOnly: pending.euOnly)
         }

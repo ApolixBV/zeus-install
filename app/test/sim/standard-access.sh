@@ -202,7 +202,8 @@ JSON
     'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, eu)" 20 && wait_sessions_count " resume $standard_chat" $((resumes + 1))'
   check "a second request while the first waits for the access answer opens no second tab" \
     'wait_for "new chat: one is on its way already" 10 && sleep 3 && [ "$(grep -c "session [0-9]* started" "$TRACE")" = 1 ]'
-  check "the banner clicked in that time shows its run in the tab that opened" 'wait_for "automations: show run r-20261228T120000Z-c3d4" 10'
+  check "the banner clicked in that time shows its run in the tab that opened" \
+    'wait_for "automations: show run r-20261228T120000Z-c3d4" 10 && wait_for "automations: [0-9]* show run sent=true" 20'
   rm -f "$STATE/standard-access-slow"
   stop_app
 

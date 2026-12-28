@@ -476,7 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     // MARK: Automations
 
-    /// A banner click of an automation run before Zeus started (the update check at launch): shown after the start.
+    /// A banner click of a run before Zeus started, or with no tab during an access wait: shown in the tab that opens next.
     var pendingAutomationShow: (automation: String, run: String, euOnly: Bool)?
 
     /// A banner click of an automation run: the front chat tab opens the results page at that run; with no chat tab, a
