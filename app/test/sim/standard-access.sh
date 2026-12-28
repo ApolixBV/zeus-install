@@ -133,9 +133,10 @@ JSON
   act new-chat
   check "the EU start fails for a Google account without EU access" 'wait_for "eu start failed: .*Ask Theo Henry to give it access" 30'
   sleep 1
+  # test-inspect writes the page text over several trace lines, from "test page: " on.
   act test-inspect
   check "the status page has the access words, Try again and Copy account name, and no Switch to Standard" \
-    'wait_for "test page: " 10 && page="$(grep "test page: " "$TRACE" | tail -1)" && printf "%s" "$page" | grep -q "Your Google account sim@example.com has no access to the EU project yet. Ask Theo Henry" && printf "%s" "$page" | grep -q "Try again" && printf "%s" "$page" | grep -q "Copy account name" && ! printf "%s" "$page" | grep -q "Switch to Standard"'
+    'wait_for "test page: " 10 && page="$(sed -n "/test page: /,\$p" "$TRACE")" && printf "%s" "$page" | grep -q "Your Google account sim@example.com has no access to the EU project yet. Ask Theo Henry" && printf "%s" "$page" | grep -q "Try again" && printf "%s" "$page" | grep -q "Copy account name" && ! printf "%s" "$page" | grep -q "Switch to Standard"'
   shot access-3-status-page
   # test-pasteboard keeps the pasteboard of the person who runs the test, and test-pasteboard-restore gives it back.
   act "test-pasteboard:-"
