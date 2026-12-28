@@ -232,7 +232,7 @@ share_scenario() {
   sessions_before="$(grep -c " started (standard)" "$TRACE" || true)"
   act test-new-standard-chat
   check "a tab opened while the vault is open waits with one line and starts by itself after the copy, with no error" \
-    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && [ "$(grep -c " started (standard)" "$TRACE" || true)" = "$sessions_before" ] && wait_count " started (standard)" $((sessions_before + 1)) 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n " started (standard)" "$TRACE" | tail -1 | cut -d: -f1)" ]'
+    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && [ "$(grep -c " started (standard)" "$TRACE" || true)" = "$sessions_before" ] && wait_count " started (standard)" $((sessions_before + 1)) 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n " started (standard)" "$TRACE" | tail -1 | cut -d: -f1)" ] && newest_page_loaded $PAGE_LOAD_LIMIT'
   check "the copy ends: the vault locks and the folder of simple EU is back" \
     'wait_count "legacy review: closed, folder back" 2 90 && ! vault_mounted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
   rm -f "$STATE/legacy-delay"
@@ -242,6 +242,7 @@ share_scenario() {
 
   # Rollback: the old isolated EU comes back with the saved profile, byte for byte.
   # The chat that waited for the copy is still open and a change is refused while a tab runs: close it first.
+  # It loaded its page above: the simulated zeus records a stop only once it has started.
   # Zeus Editor was updated since the app turned isolation off: the newest Editor reads another profile, so going back says so.
   close_tab
   EDITORS="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor"
