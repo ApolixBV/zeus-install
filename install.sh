@@ -1170,7 +1170,7 @@ install_eu_plugins() {
   fi
   if ! eu_vault_open; then
     info "The EU vault is not open, so they can not be installed now."
-    info "Switch to EU mode in the Zeus app: it opens the vault with Touch ID and asks you to run this setup again."
+    info "Open an EU tab in the Zeus app (File > New EU Chat): it opens the vault with Touch ID and asks you to run this setup again."
     record "skipped" "Zeus plugins of EU mode (EU vault not open)"
     return
   fi

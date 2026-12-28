@@ -173,15 +173,36 @@ JSON
   printf '{"schema_version": 1, "on": true, "accounts": [{"github_id": 231074612, "github_login": "theo-henry", "granted_at": "2026-12-23", "note": "Maintainer"}]}\n' \
     >"$workspace/access/standard-mode.json"
 
-  # No Standard tab in place of EU: the EU setup is missing (a Zeus Editor without its EU profile) at an app start.
+  # No Standard tab in place of EU: the EU setup is missing (a Zeus Editor without its EU profile) at an app start that
+  # reopens a kept Standard tab, as after an update. The kept tab is not lost: it waits until EU can start.
   access_answer closed
+  cp "$plugin/eu-profile.json" "$WORK/eu-profile.json"
   rm -f "$plugin/eu-profile.json"
-  launch_app access-no-eu ZEUS_APP_TEST_VAULT_AUTH=fail
+  printf '{"version": "0.0.0-dev", "createdAt": "%s", "id": "%s", "windows": [{"frame": "{{200, 200}, {900, 700}}", "tabs": [{"mode": "standard", "sessionID": "%s", "terminalVisible": false, "selected": true}]}]}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uuidgen)" "$standard_chat" >"$SANDBOX/Library/Application Support/Zeus/restore.json"
+  # The question shows alone (no window), in a modal loop where the test's notifications do not arrive: the app presses
+  # its Cancel itself (test-modal-answers), sent while the late access answer holds the start.
+  printf '3\n' >"$STATE/standard-access-slow"
+  local resumes
+  resumes="$(grep -c " resume $standard_chat" "$STATE/sessions" || true)"
+  launch_app access-no-eu ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  wait_for "launched: " 20 >/dev/null && sleep 0.5
+  act "test-modal-answers:1"
   check "the app asks for the EU setup and opens no Standard tab in its place" \
-    'wait_for "mode: EU setup missing: a Zeus Editor with EU mode" 30 && sleep 3 && ! grep -q "session [0-9]* started" "$TRACE" && ! grep -q "standard instead of eu" "$TRACE"'
-  # The question shows alone (no window), in a modal loop where the test actions do not arrive: the app ends here.
-  kill "$APP_PID" 2>/dev/null || true
-  APP_PID=""
+    'wait_for "mode: EU setup missing: a Zeus Editor with EU mode" 30 && wait_for "test alert: modal -> 1" 10 && sleep 2 && ! grep -q "session [0-9]* started" "$TRACE" && ! grep -q "standard instead of eu" "$TRACE"'
+  check "the kept Standard tab waits for EU, and is not dropped" 'wait_for "restore: 1 tabs held until EU can start" 10'
+  # The setup brings the EU profile back; the next new tab opens the kept tab in EU on its chat, in place of a new one.
+  # It is asked twice while the access answer is late, as a second Dock click with no window does: one tab opens.
+  cp "$WORK/eu-profile.json" "$plugin/eu-profile.json"
+  printf '2\n' >"$STATE/standard-access-slow"
+  act new-chat
+  act new-chat
+  check "after the EU setup, New Tab opens the kept tab as an EU tab on the same chat" \
+    'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, eu)" 20 && [ "$(grep -c " resume $standard_chat" "$STATE/sessions" || true)" -gt "$resumes" ]'
+  check "a second request while the first waits for the access answer opens no second tab" \
+    'wait_for "new chat: one is on its way already" 10 && sleep 3 && [ "$(grep -c "session [0-9]* started" "$TRACE")" = 1 ]'
+  rm -f "$STATE/standard-access-slow"
+  stop_app
 }
 
 # wait_starts_file <count>: waits until the simulated zeus has started that many sessions in all (zeus-starts).

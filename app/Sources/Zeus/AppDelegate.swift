@@ -386,12 +386,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     @objc func newEUChat(_ sender: Any?) { newChat(mode: .eu) }
 
     /// A new tab of this mode, or of EU while Standard is closed to this person: the app asks Zeus first (`StandardAccess`).
-    /// An EU tab starts only while the EU vault is open: Touch ID opens it first. `opened` gets the new tab; with it, an EU
-    /// tab that can not start opens no Standard tab in its place, and neither does one while Standard is closed.
+    /// Kept tabs held for EU open in its place (`reopenHeldTabs`). An EU tab starts only while the EU vault is open. `opened`
+    /// gets the new tab; with it, an EU tab that can not start opens no Standard tab in its place, nor one while Standard is closed.
     func newChat(mode: ZeusMode, opened: ((ChatTab) -> Void)? = nil) {
         guard !lifecycle.app.blocksSessions, !openingEU else { return }
         guard afterFirstTabs == nil else { afterFirstTabs?.append { [weak self] in self?.newChat(mode: mode, opened: opened) }; return }
-        StandardAccess.shared.refresh(.checkWhenStale) { [weak self] in self?.startChat(mode: StandardAccess.shared.mode(mode), opened: opened) }
+        whenAccessAnswered { [weak self] in if opened != nil || self?.reopenHeldTabs() == false { self?.startChat(mode: StandardAccess.shared.mode(mode), opened: opened) } }
     }
 
     /// A new tab now, in this mode (the caller applied `StandardAccess.mode`).

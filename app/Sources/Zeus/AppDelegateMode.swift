@@ -93,8 +93,40 @@ extension AppDelegate {
         openEU(standardFallback: !closed && standardOnly.tabCount == 0) { [weak self] ready in
             if ready { euReady(); return }
             Trace.log("restore: EU tabs not opened: \(closed ? "EU can not start, and Standard is closed" : "the EU vault stays locked")")
-            if !closed, standardOnly.tabCount > 0 { self?.reopenTabs(standardOnly) }
+            if closed { Self.hold(restore) } else if standardOnly.tabCount > 0 { self?.reopenTabs(standardOnly) }
         }
+    }
+
+    /// New tabs asked for that wait for the access answer (`whenAccessAnswered`).
+    static var chatsAsked = 0
+
+    /// Runs `start` once the access answer is in (`StandardAccess.refresh`), which can take seconds with the list on. While no
+    /// tab is open, a repeated request in that time (a second Dock click or banner click) opens no second tab.
+    func whenAccessAnswered(_ start: @escaping () -> Void) {
+        guard !(chatTabs.isEmpty && Self.chatsAsked > 0) else { Trace.log("new chat: one is on its way already"); return }
+        Self.chatsAsked += 1
+        StandardAccess.shared.refresh(.checkWhenStale) {
+            Self.chatsAsked -= 1
+            start()
+        }
+    }
+
+    /// Kept tabs that could not open because Standard is closed and EU could not start yet (EU setup missing, EU vault
+    /// locked). `take` removed their record, so they wait here: the next new tab that can start EU opens them in its place.
+    static var heldRestore: TabRestore?
+
+    static func hold(_ restore: TabRestore) {
+        Trace.log("restore: \(restore.tabCount) tabs held until EU can start")
+        heldRestore = restore
+    }
+
+    /// Opens the held tabs (`heldRestore`) in place of a new tab, once EU can start. False when there are none, or not yet.
+    func reopenHeldTabs() -> Bool {
+        guard let held = Self.heldRestore, EUProfile.sessionsCanStart, EUSetup.missing().isEmpty else { return false }
+        Self.heldRestore = nil
+        Trace.log("restore: the held tabs open now")
+        reopen(held)
+        return true
     }
 
     /// Opens the kept tabs in their windows, each in its own mode, with their sessions resumed. An EU tab opens only
@@ -102,16 +134,22 @@ extension AppDelegate {
     /// the same chat (simple EU shares the Claude Code folder of Standard); when the resume fails, it keeps a new EU chat.
     func reopenTabs(_ restore: TabRestore) {
         Trace.log("restore: \(restore.tabCount) tabs in \(restore.windows.count) windows")
+        var held: [TabRestore.Window] = []
         for saved in restore.windows.reversed() {
             let host = makeChatWindow()
             let frame = NSRectFromString(saved.frame)
             if frame.width > 0, frame.height > 0 { host.window?.setFrame(frame, display: false) }
             var selected: ChatTab?
+            var heldTabs: [TabRestore.Tab] = []
             for kept in saved.tabs {
                 var state = kept
                 state.mode = StandardAccess.shared.mode(kept.tabMode)
-                // An EU chat resumes only in an EU tab, and only with the EU vault open (`reopen`).
-                guard state.tabMode == .standard || EUProfile.sessionsCanStart else { continue }
+                // An EU chat resumes only in an EU tab, and only with the EU vault open (`reopen`). While Standard is closed,
+                // a tab that can not open waits for EU (`hold`).
+                guard state.tabMode == .standard || EUProfile.sessionsCanStart else {
+                    if StandardAccess.shared.closed { heldTabs.append(kept) }
+                    continue
+                }
                 do {
                     let session = try SessionManager.shared.start(mode: state.tabMode)
                     Trace.log("session \(session.pid) started (restore, \(session.mode.rawValue))")
@@ -124,6 +162,12 @@ extension AppDelegate {
             }
             if let selected { host.select(selected) }
             if host.tabs.isEmpty { host.window?.close() } else { Front.show(host.window) }
+            if !heldTabs.isEmpty { held.insert(TabRestore.Window(frame: saved.frame, tabs: heldTabs), at: 0) }
+        }
+        if !held.isEmpty {
+            var rest = restore
+            rest.windows = held
+            Self.hold(rest)
         }
         if chatTabs.isEmpty { startChat(mode: StandardAccess.shared.mode(.standard), opened: nil) }
     }
