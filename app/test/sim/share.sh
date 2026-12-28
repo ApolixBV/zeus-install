@@ -140,8 +140,10 @@ share_scenario() {
   printf '{"x.md": {"id": "vault:99999999", "vault": "x.md"}}\n' >"$VAULT/vault/gone/index.json"
   printf 'files of a project that was deleted\n' >"$VAULT/vault/gone/x.md"
   VAULT_TREE="$(tree_hash "$VAULT/vault")"
+  locks="$(grep -c "vault: lock ok" "$TRACE" || true)"
   act test-vault-lock
-  need "the vault locks again" '! vault_mounted || sleep 3; ! vault_mounted'
+  # hdiutil may take longer than a few seconds on a busy Mac: wait for the app's own end of the lock (it gives hdiutil 30 s).
+  need "the vault locks again" 'wait_count "vault: lock ok" $((locks + 1)) 40 >/dev/null && ! vault_mounted'
   BUNDLE_BEFORE="$(tree_hash "$BUNDLE")"
 
   # A tab is open: the choice is refused. Not Now changes nothing.
