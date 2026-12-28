@@ -198,7 +198,7 @@ JSON
   act new-chat
   act new-chat
   check "after the EU setup, New Tab opens the kept tab as an EU tab on the same chat" \
-    'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, eu)" 20 && [ "$(grep -c " resume $standard_chat" "$STATE/sessions" || true)" -gt "$resumes" ]'
+    'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, eu)" 20 && wait_sessions_count " resume $standard_chat" $((resumes + 1))'
   check "a second request while the first waits for the access answer opens no second tab" \
     'wait_for "new chat: one is on its way already" 10 && sleep 3 && [ "$(grep -c "session [0-9]* started" "$TRACE")" = 1 ]'
   rm -f "$STATE/standard-access-slow"
@@ -209,6 +209,17 @@ JSON
 wait_starts_file() {
   local waited=0
   until [ "$(grep -c . "$STATE/zeus-starts" 2>/dev/null || true)" -ge "$1" ]; do
+    sleep 0.5
+    waited=$((waited + 1))
+    [ "$waited" -lt 40 ] || return 1
+  done
+}
+
+# wait_sessions_count <text> <count>: waits until the simulated zeus has recorded that line that many times (sessions); the
+# resume comes once the new tab's launcher connects, after its session started.
+wait_sessions_count() {
+  local waited=0
+  until [ "$(grep -cF -- "$1" "$STATE/sessions" 2>/dev/null || true)" -ge "$2" ]; do
     sleep 0.5
     waited=$((waited + 1))
     [ "$waited" -lt 40 ] || return 1
