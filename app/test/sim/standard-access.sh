@@ -241,11 +241,20 @@ JSON
   starts="$(grep -c "session [0-9]* started" "$TRACE")"
   act 'test-post:"setup"'
   need "Run the Zeus setup opens the setup, which checks this Mac" 'wait_for "setup ended: check=true code=0" 60'
+  rm -f "$STATE/eu-preflight"
   act setup-start
   check "the end of the setup starts the same tab again on its kept chat, and opens no other tab" \
-    'wait_sessions_count " resume $standard_chat" $((resumes + 1)) && wait_trace_count "eu start failed: " 2 &&
+    'wait_sessions_count " resume $standard_chat" $((resumes + 1)) && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1 &&
     [ "$(grep -c "session [0-9]* started" "$TRACE")" = $((starts + 1)) ]'
+  stop_app
+
+  write_kept_standard_tab
+  printf 'no-access\n' >"$STATE/eu-preflight"
+  launch_app access-retry-twice ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  need "the kept Standard tab opens in EU again, and its EU start fails" \
+    'wait_for "session [0-9]* started (restore, eu)" 30 && wait_for "eu start failed: .*Ask Theo Henry to give it access" 30'
   rm -f "$STATE/eu-preflight"
+  sleep 1
   resumes="$(grep -cF -- " resume $standard_chat" "$STATE/sessions" || true)"
   # Bug found in review: the failed page keeps its buttons while Try again waits for the access answer, and a second
   # click stopped the session that the first one started. The answers come 2 seconds late; the second click comes 1
@@ -281,16 +290,6 @@ JSON
 write_kept_standard_tab() {
   printf '{"version": "0.0.0-dev", "createdAt": "%s", "id": "%s", "windows": [{"frame": "{{200, 200}, {900, 700}}", "tabs": [{"mode": "standard", "sessionID": "%s", "terminalVisible": false, "selected": true}]}]}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uuidgen)" "$standard_chat" >"$SANDBOX/Library/Application Support/Zeus/restore.json"
-}
-
-# wait_trace_count <pattern> <count>: waits until the trace has that many lines that match.
-wait_trace_count() {
-  local waited=0
-  until [ "$(grep -c -- "$1" "$TRACE" 2>/dev/null || true)" -ge "$2" ]; do
-    sleep 0.5
-    waited=$((waited + 1))
-    [ "$waited" -lt 60 ] || return 1
-  done
 }
 
 # wait_starts_file <count>: waits until the simulated zeus has started that many sessions in all (zeus-starts).

@@ -681,7 +681,7 @@ the EU status page of a Google account without EU access has the access words, *
 when the list turns on during the start (the simulated zeus brings it and refuses `--standard`), the tab starts again in EU and the switch goes;
 last, an app start with the EU setup missing and a kept Standard tab asks for the setup and opens no Standard tab, the kept tab waits, and after the setup two quick **New Tab** requests and a banner click open that tab once, in EU on its chat, with the run shown in it;
 with the setup still missing, a grant opens the waiting tab as a Standard tab at the next **New Tab**;
-a kept Standard tab whose EU start fails starts again in the same tab on its chat at **Try again**, and a GitHub check that fails at the start is asked again at the next **New Tab**, which then shows the switch for the maintainer.
+a kept Standard tab whose EU start fails starts again in the same tab on its chat at the end of **Run the Zeus setup** and at **Try again**, where a second click while the access answer is late starts it no second time; and a GitHub check that fails at the start is asked again at the next **New Tab**, which then shows the switch for the maintainer.
 
 `--signin` runs the Google sign-in step of the setup (`app/test/sim/signin.sh`) with a simulated `gcloud` and simulated Google answers:
 the pop-ups ask if Google Cloud is set up with the Apolix email (**Not yet, open Google Cloud** opens the console and asks for the terms), offer a new try after a sign-in without the Cloud access box, and offer another account to an account without access;
