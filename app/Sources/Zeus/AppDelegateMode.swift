@@ -257,7 +257,7 @@ extension AppDelegate {
     }
 
     /// Starts the session of the other mode and gives it to the tab; the tab ends its old session.
-    /// `keepRestore`: the tab resumes its kept chat in the new session (`askAccessAfterStart`).
+    /// `keepRestore`: the tab resumes its kept chat, draft and project in the new session (`askAccessAfterStart`, `retry`).
     private func performSwitch(_ tab: ChatTab, to target: ZeusMode, keepRestore: Bool = false) {
         guard chatTabs.contains(where: { $0 === tab }) else { endSwitch(tab, "tab closed"); return }
         guard target == .standard || EUProfile.sessionsCanStart else { endSwitch(tab, "eu vault locked"); return }
@@ -288,8 +288,10 @@ extension AppDelegate {
     /// closed (zeus refused --standard) starts again in EU in the same tab, on its kept chat.
     func askAccessAfterStart(_ tab: ChatTab, failed: Bool) {
         StandardAccess.shared.refresh(.checkWhenStale) { [weak self, weak tab] in
-            guard let self, let tab, failed, tab.mode == .standard, StandardAccess.shared.closed, !self.lifecycle.app.blocksSessions,
-                  self.chatTabs.contains(where: { $0 === tab }), EUSetup.missing().isEmpty, tab.beginSwitch() else { return }
+            // The tab's start must still be failed after the answer: a Try again in that time may have started it already.
+            guard let self, let tab, failed, tab.lifecycle.phase == .failed, tab.mode == .standard, StandardAccess.shared.closed,
+                  !self.lifecycle.app.blocksSessions, self.chatTabs.contains(where: { $0 === tab }), EUSetup.missing().isEmpty,
+                  tab.beginSwitch() else { return }
             Trace.log("tab mode: \(tab.session.pid) standard start failed, and Standard is closed: the tab starts again in EU")
             self.refreshModeViews()
             self.openEU(standardFallback: false) { ready in
@@ -303,11 +305,14 @@ extension AppDelegate {
     /// GitHub, so a grant or a network that came back counts at once.
     func retry(_ tab: ChatTab) {
         StandardAccess.shared.refresh(.check) { [weak self, weak tab] in
-            guard let self, let tab, !self.lifecycle.app.blocksSessions, !self.openingEU, self.chatTabs.contains(where: { $0 === tab }) else { return }
+            // The failed page keeps its buttons while the answer comes: an earlier click, or a sign-in, may have moved
+            // the tab on, and a second start would stop the session that the first one gave it.
+            guard let self, let tab, tab.lifecycle.phase == .failed, !self.lifecycle.app.blocksSessions, !self.openingEU,
+                  self.chatTabs.contains(where: { $0 === tab }) else { return }
             let mode = StandardAccess.shared.mode(tab.mode)
             if mode == .eu {
                 let missing = EUSetup.missing()
-                if !missing.isEmpty { self.askForEUSetup(missing); return }
+                if !missing.isEmpty { self.askForEUSetup(missing, retrying: tab); return }
             }
             guard tab.beginSwitch() else { return }
             Trace.log("tab mode: \(tab.session.pid) retry in \(mode.rawValue)")
@@ -330,7 +335,8 @@ extension AppDelegate {
     }
 
     /// `standardFallback`: no chat window is open; Standard starts first, and the question shows on its window.
-    func askForEUSetup(_ missing: [String], standardFallback: Bool = false) {
+    /// `retrying`: a failed tab that starts again when the setup ends, in place of a new chat.
+    func askForEUSetup(_ missing: [String], standardFallback: Bool = false, retrying tab: ChatTab? = nil) {
         Trace.log("mode: EU setup missing: \(missing.joined(separator: ", "))")
         if standardFallback { useStandardInstead() }
         let alert = NSAlert()
@@ -339,9 +345,9 @@ extension AppDelegate {
             + "Then start the EU chat again."
         alert.addButton(withTitle: "Run the Zeus Setup")
         alert.addButton(withTitle: "Cancel")
-        ask(alert) { [weak self] response in
+        ask(alert) { [weak self, weak tab] response in
             self?.refreshModeViews()
-            if response == .alertFirstButtonReturn { self?.showSetup(nil) }
+            if response == .alertFirstButtonReturn { self?.showSetup(tab) }
         }
     }
 

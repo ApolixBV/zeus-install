@@ -1,6 +1,6 @@
 # File, then its line limit. The limits only go down. New files may have at most 1000 lines.
 # Lower a limit with .github/scripts/check-file-length.sh --update after you shorten a file.
-app/Sources/Zeus/AppDelegate.swift 1207
+app/Sources/Zeus/AppDelegate.swift 1205
 app/Sources/Zeus/ChatTabs.swift 1035
 app/Sources/Zeus/Handover.swift 1102
 app/Sources/Zeus/Integrations/IntegrationCenter.swift 1045

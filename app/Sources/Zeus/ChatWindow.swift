@@ -189,7 +189,7 @@ final class ChatTab: NSObject {
     /// Switches the tab to the mode of `newSession` in a new chat (zeus `eu-mode.md`; the consultant's answer Q5: a new
     /// chat first). The old session ends; its chat stays in the history of its mode. The tab keeps its name, its place,
     /// and its terminal panel; the chat page is made again, because the web data of a page is fixed when it is made.
-    /// `keepRestore`: the new session resumes the kept chat of a tab whose start failed, in the new mode.
+    /// `keepRestore`: the new session resumes the kept chat of a tab whose start failed, in the same mode or the other.
     func switchSession(to newSession: ZeusSession, keepRestore: Bool = false) {
         let old = session
         // A new epoch: the callbacks of the old session and its page can not act on the tab. A close that checks or asks

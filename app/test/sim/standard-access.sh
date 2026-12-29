@@ -235,13 +235,31 @@ JSON
   launch_app access-retry ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
   need "the kept Standard tab opens in EU, and its EU start fails" \
     'wait_for "session [0-9]* started (restore, eu)" 30 && wait_for "eu start failed: .*Ask Theo Henry to give it access" 30'
-  rm -f "$STATE/eu-preflight"
   sleep 1
-  resumes="$(grep -c " resume $standard_chat" "$STATE/sessions" || true)"
+  # Bug found in review: Run the Zeus setup on that page closed the tab, and the end of the setup opened an empty chat.
+  resumes="$(grep -cF -- " resume $standard_chat" "$STATE/sessions" || true)"
+  starts="$(grep -c "session [0-9]* started" "$TRACE")"
+  act 'test-post:"setup"'
+  need "Run the Zeus setup opens the setup, which checks this Mac" 'wait_for "setup ended: check=true code=0" 60'
+  act setup-start
+  check "the end of the setup starts the same tab again on its kept chat, and opens no other tab" \
+    'wait_sessions_count " resume $standard_chat" $((resumes + 1)) && wait_trace_count "eu start failed: " 2 &&
+    [ "$(grep -c "session [0-9]* started" "$TRACE")" = $((starts + 1)) ]'
+  rm -f "$STATE/eu-preflight"
+  resumes="$(grep -cF -- " resume $standard_chat" "$STATE/sessions" || true)"
+  # Bug found in review: the failed page keeps its buttons while Try again waits for the access answer, and a second
+  # click stopped the session that the first one started. The answers come 2 seconds late; the second click comes 1
+  # second after the first, so its answer arrives after the first restart.
+  printf '2\n' >"$STATE/standard-access-slow"
+  act 'test-post:"retry"'
+  sleep 1
   act 'test-post:"retry"'
   check "Try again starts the same tab again in EU on its kept chat, and opens no other tab" \
     'wait_sessions_count " resume $standard_chat" $((resumes + 1)) &&
     newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1 && act test-mode-bar && sleep 1 && grep "mode bar: " "$TRACE" | tail -1 | grep -q "tabs=eu$"'
+  check "a second Try again in that wait starts the tab no second time" \
+    'sleep 3 && [ "$(grep -cF -- " resume $standard_chat" "$STATE/sessions")" = $((resumes + 1)) ]'
+  rm -f "$STATE/standard-access-slow"
   stop_app
 
   # Bug found in review: a GitHub check that failed (the app starts before the network) counted as a check, so the
@@ -263,6 +281,16 @@ JSON
 write_kept_standard_tab() {
   printf '{"version": "0.0.0-dev", "createdAt": "%s", "id": "%s", "windows": [{"frame": "{{200, 200}, {900, 700}}", "tabs": [{"mode": "standard", "sessionID": "%s", "terminalVisible": false, "selected": true}]}]}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(uuidgen)" "$standard_chat" >"$SANDBOX/Library/Application Support/Zeus/restore.json"
+}
+
+# wait_trace_count <pattern> <count>: waits until the trace has that many lines that match.
+wait_trace_count() {
+  local waited=0
+  until [ "$(grep -c -- "$1" "$TRACE" 2>/dev/null || true)" -ge "$2" ]; do
+    sleep 0.5
+    waited=$((waited + 1))
+    [ "$waited" -lt 60 ] || return 1
+  done
 }
 
 # wait_starts_file <count>: waits until the simulated zeus has started that many sessions in all (zeus-starts).

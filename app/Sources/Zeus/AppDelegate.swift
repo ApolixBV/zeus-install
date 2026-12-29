@@ -444,10 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         tab.onClosed = { [weak self] closed in self?.chatTabs.removeAll { $0 === closed } }
         tab.onAsk = { [weak self] alert, window, completion in self?.ask(alert, on: window, completion: completion) }
         tab.onRetry = { [weak self, weak tab] in if let tab { self?.retry(tab) } }
-        tab.onRunSetup = { [weak self, weak tab] in
-            tab?.requestClose()
-            self?.showSetup(nil)
-        }
+        tab.onRunSetup = { [weak self, weak tab] in self?.showSetup(tab) }
         tab.onSwitchToStandard = { [weak self, weak tab] in
             guard let self, let tab else { return }
             self.switchTab(tab, to: .standard)
@@ -649,6 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
     var keyChatTab: ChatTab? { keyChatWindow?.selectedTab }
 
+    /// A failed tab as `sender` starts again in place, on its kept chat, when the setup ends; else a new chat opens.
     @objc func showSetup(_ sender: Any?) {
         guard !lifecycle.app.blocksSessions else { return }
         if let setupWindow {
@@ -659,10 +657,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let controller = SetupWindowController()
         Self.startDictation()
         controller.model.onOptionsApplied = { [weak self] in self?.statusMenu.update() }
-        controller.model.onFinished = { [weak self, weak controller] in
+        controller.model.onFinished = { [weak self, weak controller, weak retryTab = sender as? ChatTab] in
             controller?.window?.close()
             self?.setupWindow = nil
-            self?.newChat(nil)
+            if let retryTab, self?.chatTabs.contains(where: { $0 === retryTab }) == true { self?.retry(retryTab) } else { self?.newChat(nil) }
         }
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: controller.window,
                                                queue: .main) { [weak self] _ in self?.setupWindow = nil }
