@@ -298,6 +298,27 @@ extension AppDelegate {
         }
     }
 
+    /// Try again, or a finished Google sign-in, on a tab whose start failed: the same tab starts again, in EU while Standard
+    /// is closed, and resumes its kept chat, draft and project (a restored tab), so nothing it had is lost. The ask checks
+    /// GitHub, so a grant or a network that came back counts at once.
+    func retry(_ tab: ChatTab) {
+        StandardAccess.shared.refresh(.check) { [weak self, weak tab] in
+            guard let self, let tab, !self.lifecycle.app.blocksSessions, !self.openingEU, self.chatTabs.contains(where: { $0 === tab }) else { return }
+            let mode = StandardAccess.shared.mode(tab.mode)
+            if mode == .eu {
+                let missing = EUSetup.missing()
+                if !missing.isEmpty { self.askForEUSetup(missing); return }
+            }
+            guard tab.beginSwitch() else { return }
+            Trace.log("tab mode: \(tab.session.pid) retry in \(mode.rawValue)")
+            self.refreshModeViews()
+            guard mode == .eu else { self.performSwitch(tab, to: mode, keepRestore: true); return }
+            self.openEU(standardFallback: false) { ready in
+                if ready { self.performSwitch(tab, to: .eu, keepRestore: true) } else { self.endSwitch(tab, "eu vault not opened") }
+            }
+        }
+    }
+
     private func endSwitch(_ tab: ChatTab, _ reason: String, pid: pid_t? = nil) {
         Trace.log("tab mode: \(pid ?? tab.session.pid) switch \(reason)")
         tab.endSwitch()

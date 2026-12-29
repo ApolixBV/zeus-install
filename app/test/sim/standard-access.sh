@@ -225,6 +225,38 @@ JSON
     'wait_for "restore: the held tabs open now" 20 && wait_for "session [0-9]* started (restore, standard)" 20 && [ "$(grep -c "session [0-9]* started" "$TRACE")" = 1 ]'
   stop_app
   cp "$WORK/eu-profile.json" "$plugin/eu-profile.json"
+
+  # Bug found in review: Try again on a restored tab whose EU start failed closed it and opened an empty chat. The kept
+  # Standard tab of this person, who is not listed, opens in EU and stops at the EU access check; Try again starts the
+  # same tab again on its chat.
+  access_answer closed
+  write_kept_standard_tab
+  printf 'no-access\n' >"$STATE/eu-preflight"
+  launch_app access-retry ZEUS_APP_TEST_VAULT_AUTH=fail ZEUS_APP_TEST_RESTORE=1
+  need "the kept Standard tab opens in EU, and its EU start fails" \
+    'wait_for "session [0-9]* started (restore, eu)" 30 && wait_for "eu start failed: .*Ask Theo Henry to give it access" 30'
+  rm -f "$STATE/eu-preflight"
+  sleep 1
+  resumes="$(grep -c " resume $standard_chat" "$STATE/sessions" || true)"
+  act 'test-post:"retry"'
+  check "Try again starts the same tab again in EU on its kept chat, and opens no other tab" \
+    'wait_for "tab mode: [0-9]* retry in eu" 20 && wait_sessions_count " resume $standard_chat" $((resumes + 1)) &&
+    newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1 && act test-mode-bar && sleep 1 && grep "mode bar: " "$TRACE" | tail -1 | grep -q "tabs=eu$"'
+  stop_app
+
+  # Bug found in review: a GitHub check that failed (the app starts before the network) counted as a check, so the
+  # maintainer, on the list, stayed out of Standard for an hour. The next new tab checks again and opens Standard.
+  access_answer allowed
+  touch "$STATE/standard-access-unconfirmed" "$STATE/standard-access-check-fails"
+  launch_app access-check-fails ZEUS_APP_TEST_VAULT_AUTH=fail
+  need "the GitHub check fails at the start, and the first tab is EU" \
+    'wait_for "standard access: the GitHub check failed" 30 && wait_for "session [0-9]* started (eu)" 30 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
+  rm -f "$STATE/standard-access-check-fails"
+  act new-chat
+  check "the next New Tab checks GitHub again, and the switch shows" \
+    'wait_for "standard access: restricted=true allowed=true account=theo-henry (checked)" 20 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1 && ! mode_bar_has "switch=hidden"'
+  stop_app
+  rm -f "$STATE/standard-access-unconfirmed"
 }
 
 # write_kept_standard_tab: the record of one kept Standard tab on the first chat, as an update writes it (TabRestore).

@@ -443,11 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let tab = ChatTab(session: session, restore: restore)
         tab.onClosed = { [weak self] closed in self?.chatTabs.removeAll { $0 === closed } }
         tab.onAsk = { [weak self] alert, window, completion in self?.ask(alert, on: window, completion: completion) }
-        tab.onRetry = { [weak self, weak tab] in
-            let mode = tab?.mode ?? .standard
-            tab?.requestClose()
-            self?.newChat(mode: mode)
-        }
+        tab.onRetry = { [weak self, weak tab] in if let tab { self?.retry(tab) } }
         tab.onRunSetup = { [weak self, weak tab] in
             tab?.requestClose()
             self?.showSetup(nil)

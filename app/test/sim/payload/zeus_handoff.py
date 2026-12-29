@@ -314,13 +314,17 @@ def standard_access(args):
     $ZEUS_SIM_STATE/standard-access.json, in the shape of the real one ({restricted, allowed, account, reason}).
     While $ZEUS_SIM_STATE/standard-access-unconfirmed is there, the stored GitHub confirmation is older than 24 hours: the
     answer without --check does not allow Standard, as the real one; --check asks GitHub, which confirms the account and
-    removes the switch. $ZEUS_SIM_STATE/standard-access-slow holds a number of seconds that the answer comes late."""
+    removes the switch, unless $ZEUS_SIM_STATE/standard-access-check-fails is there: then the call fails, as without network. $ZEUS_SIM_STATE/standard-access-slow holds a number of seconds that the answer comes late."""
     slow = state("standard-access-slow")
     if slow.exists():
         time.sleep(float(slow.read_text(encoding="utf-8")))
     answer = json.loads(state("standard-access.json").read_text(encoding="utf-8"))
     unconfirmed = state("standard-access-unconfirmed")
-    if "--check" in args:
+    if "--check" in args and state("standard-access-check-fails").exists():
+        # The GitHub call fails (no network yet): the real command adds check_error and keeps the stored answer.
+        answer = {**answer, "allowed": False, "reason": "the last GitHub confirmation is older than 24 hours.",
+                  "check_error": "gh api user gave no answer"}
+    elif "--check" in args:
         unconfirmed.unlink(missing_ok=True)
     elif unconfirmed.exists() and answer["restricted"]:
         answer = {**answer, "allowed": False, "reason": "the last GitHub confirmation is older than 24 hours. Run python3 scripts/zeus.py standard-access --check"}

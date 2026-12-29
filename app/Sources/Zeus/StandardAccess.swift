@@ -119,13 +119,18 @@ final class StandardAccess: ObservableObject {
             return (Answer(restricted: true, allowed: false, githubLogin: nil), false)
         }
         guard check, status.restricted, !status.allowed else { return (status, false) }
-        return (run(workspace, ["standard-access", "--check", "--json"], timeout: checkTimeout) ?? status, true)
+        // A check that failed (no network yet, a slow GitHub CLI) does not count as a check: the next ask checks again
+        // instead of waiting an hour with a listed person kept out of Standard.
+        guard let checked = run(workspace, ["standard-access", "--check", "--json"], timeout: checkTimeout, refuseFailedCheck: true) else {
+            return (status, false)
+        }
+        return (checked, true)
     }
 
     /// The answer of `zeus.py standard-access` (`ZeusPythonRunner`, as the integrations run Zeus), or nil for none: a
     /// failed start, a time out, an exit code that is not 0, or output that is not the answer. A failed --check still
-    /// answers with the stored answer (and check_error), so it counts like the status.
-    private static func run(_ workspace: String, _ arguments: [String], timeout: TimeInterval) -> Answer? {
+    /// answers with the stored answer and `check_error`; with `refuseFailedCheck`, that answer counts as none.
+    private static func run(_ workspace: String, _ arguments: [String], timeout: TimeInterval, refuseFailedCheck: Bool = false) -> Answer? {
         let runner = ZeusPythonRunner(workspace: workspace, environment: { ShellEnvironment.make() }, euProfileFile: { nil })
         guard let (code, data) = runner.run(arguments, timeout: timeout) else {
             Trace.log("standard access: zeus \(arguments.joined(separator: " ")) gave no answer in \(Int(timeout)) s")
@@ -133,6 +138,10 @@ final class StandardAccess: ObservableObject {
         }
         guard code == 0, let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let restricted = object["restricted"] as? Bool, let allowed = object["allowed"] as? Bool else { return nil }
+        if refuseFailedCheck, let error = object["check_error"], !(error is NSNull) {
+            Trace.log("standard access: the GitHub check failed: \(error)")
+            return nil
+        }
         return Answer(restricted: restricted, allowed: allowed,
                       githubLogin: (object["account"] as? [String: Any])?["github_login"] as? String)
     }
