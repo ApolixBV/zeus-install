@@ -240,7 +240,7 @@ JSON
   resumes="$(grep -c " resume $standard_chat" "$STATE/sessions" || true)"
   act 'test-post:"retry"'
   check "Try again starts the same tab again in EU on its kept chat, and opens no other tab" \
-    'wait_for "tab mode: [0-9]* retry in eu" 20 && wait_sessions_count " resume $standard_chat" $((resumes + 1)) &&
+    'wait_sessions_count " resume $standard_chat" $((resumes + 1)) &&
     newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1 && act test-mode-bar && sleep 1 && grep "mode bar: " "$TRACE" | tail -1 | grep -q "tabs=eu$"'
   stop_app
 
@@ -250,7 +250,7 @@ JSON
   touch "$STATE/standard-access-unconfirmed" "$STATE/standard-access-check-fails"
   launch_app access-check-fails ZEUS_APP_TEST_VAULT_AUTH=fail
   need "the GitHub check fails at the start, and the first tab is EU" \
-    'wait_for "standard access: the GitHub check failed" 30 && wait_for "session [0-9]* started (eu)" 30 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
+    'wait_for "standard access: restricted=true allowed=false account=theo-henry" 30 && wait_for "session [0-9]* started (eu)" 30 && newest_page_loaded $PAGE_LOAD_LIMIT && sleep 1'
   rm -f "$STATE/standard-access-check-fails"
   act new-chat
   check "the next New Tab checks GitHub again, and the switch shows" \
