@@ -140,8 +140,10 @@ share_scenario() {
   printf '{"x.md": {"id": "vault:99999999", "vault": "x.md"}}\n' >"$VAULT/vault/gone/index.json"
   printf 'files of a project that was deleted\n' >"$VAULT/vault/gone/x.md"
   VAULT_TREE="$(tree_hash "$VAULT/vault")"
+  locks="$(grep -c "vault: lock ok" "$TRACE" || true)"
   act test-vault-lock
-  need "the vault locks again" '! vault_mounted || sleep 3; ! vault_mounted'
+  # hdiutil may take longer than a few seconds on a busy Mac: wait for the app's own end of the lock (it gives hdiutil 30 s).
+  need "the vault locks again" 'wait_count "vault: lock ok" $((locks + 1)) 40 >/dev/null && ! vault_mounted'
   BUNDLE_BEFORE="$(tree_hash "$BUNDLE")"
 
   # A tab is open: the choice is refused. Not Now changes nothing.
@@ -232,7 +234,7 @@ share_scenario() {
   sessions_before="$(grep -c " started (standard)" "$TRACE" || true)"
   act test-new-standard-chat
   check "a tab opened while the vault is open waits with one line and starts by itself after the copy, with no error" \
-    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && [ "$(grep -c " started (standard)" "$TRACE" || true)" = "$sessions_before" ] && wait_count " started (standard)" $((sessions_before + 1)) 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n " started (standard)" "$TRACE" | tail -1 | cut -d: -f1)" ]'
+    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && [ "$(grep -c " started (standard)" "$TRACE" || true)" = "$sessions_before" ] && wait_count " started (standard)" $((sessions_before + 1)) 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n " started (standard)" "$TRACE" | tail -1 | cut -d: -f1)" ] && newest_page_loaded $PAGE_LOAD_LIMIT'
   check "the copy ends: the vault locks and the folder of simple EU is back" \
     'wait_count "legacy review: closed, folder back" 2 90 && ! vault_mounted && [ "$(tree_hash "$VAULT")" = "$EU_FOLDER_BEFORE" ] && [ ! -e "$SANDBOX/.zeus/eu.set-aside-by-review" ]'
   rm -f "$STATE/legacy-delay"
@@ -242,6 +244,7 @@ share_scenario() {
 
   # Rollback: the old isolated EU comes back with the saved profile, byte for byte.
   # The chat that waited for the copy is still open and a change is refused while a tab runs: close it first.
+  # It loaded its page above: the simulated zeus records a stop only once it has started.
   # Zeus Editor was updated since the app turned isolation off: the newest Editor reads another profile, so going back says so.
   close_tab
   EDITORS="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor"
@@ -281,6 +284,29 @@ PY
   check "isolation went off before the first tab started" 'before_first_session "file sharing: isolation off: done"'
   check "the vault is untouched and encrypted, and the activation waits for the next start" \
     '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted && share_state_has "waiting for a restart" && [ ! -e "$ACTIVATION" ]'
+  stop_app
+
+  # Bug found in review: Try again on a failed tab during the copy gave an error in place of the wait for its end.
+  DIALOGS=0 NOTICES=0
+  launch_app share-5 "${env_flags[@]}"
+  need "shared files are on again and the app opens a chat" \
+    'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1 && share_state_has "active"'
+  close_tab
+  printf 'signin\n' >"$STATE/eu-preflight"
+  act test-new-eu-chat
+  need "the only tab is an EU tab whose start failed" 'wait_for "eu start failed: [0-9]* exit=3 sign-in=true" 60 && sleep 1'
+  rm -f "$STATE/eu-preflight"
+  local failed_pid
+  failed_pid="$(last_pid)"
+  printf '6\n' >"$STATE/legacy-delay"
+  act test-legacy-copy
+  need "the copy opens the old vault beside the failed tab" 'wait_for "legacy review: listed 2 files in 1 projects" 90 && vault_mounted'
+  act 'test-post:"retry"'
+  check "Try again during the copy waits, with no error" \
+    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && ! grep -q "tab mode: $failed_pid switch now eu" "$TRACE"'
+  check "the tab starts again by itself after the copy" \
+    'wait_for "tab mode: $failed_pid switch now eu" 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n "tab mode: $failed_pid switch now eu" "$TRACE" | cut -d: -f1)" ] && newest_page_loaded $PAGE_LOAD_LIMIT'
+  rm -f "$STATE/legacy-delay"
   stop_app
   echo
 }

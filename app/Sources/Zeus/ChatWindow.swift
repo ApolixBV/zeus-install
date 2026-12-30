@@ -50,6 +50,8 @@ final class ChatTab: NSObject {
     private(set) var lastCheck = TabWork.Check.none
     /// The status page of an EU start asks to switch this tab to Standard ("Switch to Standard"): the app asks first.
     var onSwitchToStandard: (() -> Void)?
+    /// The account of the access words on the EU status page while Standard is closed ("Copy account name").
+    private var statusAccount: String?
     /// The app switches the mode of this tab now: no other switch of the tab starts.
     var isSwitching: Bool { lifecycle.isSwitching }
     /// Starts a mode switch of the tab. Returns false when the tab closed or a switch already runs.
@@ -57,11 +59,15 @@ final class ChatTab: NSObject {
     func endSwitch() { lifecycle.endSwitch() }
     /// EU mode: the chat ended with a Vertex error that the user can act on; the words to show.
     var onEUError: ((ChatTab, String) -> Void)?
+    /// The start of the tab's session ended: true when it failed.
+    var onStartEnded: ((ChatTab, Bool) -> Void)?
 
     /// EU tab: the session cost of this tab's launch, from its chat page after each reply. Nil in Standard.
     private(set) var cost: EUCost?
     /// EU mode: the Google sign-in that runs in the terminal panel after a failed EU start.
     private var signIn: GoogleSignIn?
+    /// The sign-in opened the terminal panel, not the user: the panel hides again when the tab gets a new session.
+    private var signInOpenedTerminal = false
 
     var mode: ZeusMode { session.mode }
 
@@ -91,7 +97,17 @@ final class ChatTab: NSObject {
 
         listen(to: session)
         render()
+        NotificationCenter.default.addObserver(self, selector: #selector(standardAccessChanged), name: StandardAccess.changed, object: nil)
     }
+
+    /// A failed EU page drawn with an older Standard access answer offers what that answer allowed: it is drawn again.
+    @objc private func standardAccessChanged() {
+        if case .failed = session.state, session.mode == .eu { render() }
+    }
+
+    /// The project of a kept state that has no chat to resume (an automation's "Continue in a new chat"): a new session of
+    /// this tab starts in it.
+    var keptProjectWithoutChat: String? { restore?.sessionID == nil ? restore?.project : nil }
 
     private func listen(to session: ZeusSession) {
         session.onStateChange = { [weak self, weak session] _ in
@@ -175,7 +191,8 @@ final class ChatTab: NSObject {
     /// Switches the tab to the mode of `newSession` in a new chat (zeus `eu-mode.md`; the consultant's answer Q5: a new
     /// chat first). The old session ends; its chat stays in the history of its mode. The tab keeps its name, its place,
     /// and its terminal panel; the chat page is made again, because the web data of a page is fixed when it is made.
-    func switchSession(to newSession: ZeusSession) {
+    /// `keepRestore`: the new session resumes the kept chat of a tab whose start failed, in the same mode or the other.
+    func switchSession(to newSession: ZeusSession, keepRestore: Bool = false) {
         let old = session
         // A new epoch: the callbacks of the old session and its page can not act on the tab. A close that checks or asks
         // about the old chat ends: the tab stays open with the new chat.
@@ -185,6 +202,12 @@ final class ChatTab: NSObject {
         signIn?.stop()
         signIn = nil
         signInNote = nil
+        if signInOpenedTerminal {
+            signInOpenedTerminal = false
+            terminal.webView.isHidden = true
+            keyboardWasInTerminal = false
+            Trace.log("terminal visible: \(old.pid) \(!terminal.webView.isHidden)")
+        }
         old.onStateChange = nil
         old.onLog = nil
         old.stop()
@@ -206,7 +229,7 @@ final class ChatTab: NSObject {
             loader.view.removeFromSuperview()
             self.loader = nil
         }
-        restore = nil
+        if keepRestore { restore?.mode = newSession.mode } else { restore = nil }
         cost = nil
 
         session = newSession
@@ -225,6 +248,7 @@ final class ChatTab: NSObject {
         case let .running(url):
             // A tab that an update opens again first resumes its Claude Code session, then shows the chat.
             guard apply(.chatURL(url, resume: resumesFirst)) else { return }
+            onStartEnded?(self, false)
             if case .resuming = lifecycle.phase {
                 loader?.setStatus("Opening the chat again…")
                 resumeSession(url: url)
@@ -235,10 +259,14 @@ final class ChatTab: NSObject {
             // Also again after the start failed: the status page then shows the note of the sign-in.
             guard apply(.startFailed) || lifecycle.phase == .failed || lifecycle.phase == .signingIn else { return }
             reportContinued(false)
+            onStartEnded?(self, true)
             if session.mode == .eu {
                 let failure = EUStartFailure(log: session.log, exitCode: session.exitCode)
                 Trace.log("eu start failed: \(session.pid) exit=\(session.exitCode.map(String.init) ?? "-") sign-in=\(failure.needsSignIn) \(failure.message)")
-                webView.loadHTMLString(StatusPage.euFailed(failure, note: signInNote, log: session.log.text), baseURL: nil)
+                let access = StandardAccess.shared
+                statusAccount = access.closed ? access.accountName(in: [failure.message, signInNote ?? ""].joined(separator: " ")) : nil
+                webView.loadHTMLString(StatusPage.euFailed(failure, note: signInNote, log: session.log.text, standardClosed: access.closed,
+                                                           account: statusAccount), baseURL: nil)
             } else {
                 webView.loadHTMLString(StatusPage.failed(message: message, log: session.log.text), baseURL: nil)
             }
@@ -387,6 +415,7 @@ final class ChatTab: NSObject {
         case "setup": onRunSetup?()
         case "eu-sign-in": startSignIn()
         case "switch-standard": onSwitchToStandard?()
+        case "copy-account": statusAccount.map { StandardAccess.shared.copy($0) }
         case "copy-log":
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(session.log.text, forType: .string)
@@ -635,7 +664,10 @@ final class ChatTab: NSObject {
             apply(.signInStarts)
             let epoch = lifecycle.epoch
             terminal.attach(process)
-            if terminal.webView.isHidden { toggleTerminal() }
+            if terminal.webView.isHidden {
+                toggleTerminal()
+                signInOpenedTerminal = true
+            }
             Trace.log("eu sign-in: started \(process.terminalPID)")
             let output = process.log
             process.onExit = { [weak self] code in
@@ -706,6 +738,7 @@ final class ChatTab: NSObject {
 
     @objc func toggleTerminal(_ sender: Any? = nil) {
         terminal.webView.isHidden.toggle()
+        signInOpenedTerminal = false
         keyboardWasInTerminal = !terminal.webView.isHidden
         if !terminal.webView.isHidden { terminal.focus() }
         else { view.window?.makeFirstResponder(webView) }

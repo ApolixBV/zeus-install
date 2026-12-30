@@ -170,14 +170,15 @@ zeus run --automation <id> --run <run-id> --planned <iso> --missed <n> --since <
 ## 6. Open a chat from a result: `zeus --project` (zeus-editor)
 
 ```
-zeus [--eu] --no-open --project <project-id>
+zeus [--eu | --standard] --no-open --project <project-id>
 ```
 
 - Starts an interactive chat as today, with that project already chosen (no project picker).
 - zeus-editor lists `--project` in `zeus --help`; the app sends it only after the page asked for it (section 7), so an older Zeus Editor never gets it.
 - The app fills the composer of the new tab with the draft itself, with the same code that puts a tab's unsent text back after an app update (`ChatWindow.restoreDraft`): a first line `Automation "<name>", run of <local date and time>:`, an empty line, then `result.md`.
   The draft is not sent until the consultant sends it.
-- The app starts the tab in the rule's mode.
+- The app starts the tab in the rule's mode, or in EU while Standard is closed to the person (app/README.md, "Standard access").
+  A Standard tab passes `--standard` when its Zeus Editor takes it.
 
 ## 7. Bridge between the page and the app
 
@@ -204,7 +205,7 @@ Same transport as `docs/notification-bridge.md` in zeus-install: only the main f
 | `automation-run-ended` | `automation`, `run`, `state` (`done`, `failed`, `skipped`) |
 | `automation-show` | `automation`, `run`: the consultant clicked a banner; the page opens the results page at that run; for an isolated-EU rule only an EU chat page gets it |
 
-- For `automation-show`, the app brings the front chat tab forward and sends the event to it; with no chat tab open, it opens a new Standard chat tab and sends the event after the page sent `chat-ready`.
+- For `automation-show`, the app brings the front chat tab forward and sends the event to it; with no chat tab open, it opens a new Standard chat tab (EU while Standard is closed to the person, app/README.md "Standard access") and sends the event after the page sent `chat-ready`.
   For a run of an isolated-EU rule (or of a rule that is no longer in `automations.json` while the EU profile isolates), the app sends it only to an EU chat tab: the front one, else an open EU tab, else a new EU chat (Touch ID opens the vault first); never to a Standard tab, and it never opens a Standard chat for it.
 - Pages ignore event types and fields that they do not know.
 

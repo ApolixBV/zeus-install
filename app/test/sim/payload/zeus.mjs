@@ -30,6 +30,17 @@ record('start', eu ? 'eu' : 'standard');
 let isolation = false;
 try { isolation = JSON.parse(fs.readFileSync(path.join(path.dirname(process.argv[1]), '..', 'eu-profile.json'), 'utf8')).isolation === true; } catch {}
 const isolatedEU = eu && isolation;
+// zeus-editor 234 and later (src/chat/cli.js): `--standard` while the Standard access list keeps Standard closed stops with
+// exit code 1. <state>/standard-turn-on is the maintainer's list arriving with the workspace update of this start: the list
+// file goes on and Zeus's answer (<state>/standard-access.json) becomes the one of that file, then the start is refused.
+if (process.argv.includes('--standard') && fs.existsSync(`${state}/standard-turn-on`)) {
+ fs.mkdirSync('access', {recursive: true});
+ fs.writeFileSync('access/standard-mode.json', JSON.stringify({schema_version: 1, on: true, accounts: []}));
+ fs.renameSync(`${state}/standard-turn-on`, `${state}/standard-access.json`);
+ record('standard-refused');
+ process.stderr.write('zeus: Zeus now runs in EU mode; ask Theo Henry for Standard access. (GitHub account sim-consultant is not on the Standard mode list)\n');
+ process.exit(1);
+}
 if (eu) {
  // zeus refuses EU mode with isolation without the open EU vault (zeus eu_mode: the marker in the EU state folder).
  if (isolatedEU && !fs.existsSync(path.join(os.homedir(), '.zeus', 'eu', '.zeus-vault'))) {
@@ -44,6 +55,8 @@ if (eu) {
  const failures = {
   signin: `You are not signed in to Google Cloud for EU mode. ${login}`,
   403: 'Your Google account sim@example.com has no access to the EU project of Zeus. Ask the Zeus maintainer for the Vertex AI User and Service Usage Consumer roles. Try again later.',
+  // The words of zeus-editor 234 and later for a person whom the Standard access list does not name (euFailureWords).
+  'no-access': "Google Cloud refused the EU model claude-sonnet-5-5 for sim@example.com (HTTP 403). Permission 'aiplatform.endpoints.predict' denied on resource '//aiplatform.googleapis.com/projects/project-4bf0bacd-fec4-406b-a99/locations/europe-west1/publishers/anthropic/models/claude-sonnet-5-5'. (IAM_PERMISSION_DENIED) Zeus now runs in EU mode. Your Google account sim@example.com has no access to the EU project yet. Ask Theo Henry to give it access, then try again.",
   404: 'The EU model claude-sonnet-5-5 is not available. Tell the Zeus maintainer. Try again later.',
   429: 'The EU project has no capacity for claude-sonnet-5-5 now. Try again later or tell the Zeus maintainer. Try again later.',
  };
@@ -261,6 +274,10 @@ const control = net.createServer((socket) => {
     reply({ok:true,result:{id:message.send_id}});
    }
    else if (message.op === 'restart') {
+    // <state>/resume-fails names a chat whose resume fails, as for a chat that Claude Code no longer has.
+    let lost = '';
+    try { lost = fs.readFileSync(`${state}/resume-fails`, 'utf8').trim(); } catch {}
+    if (lost && message.resume === lost) { record('resume-failed', lost); reply({ok:false,error:`No conversation found with session ID: ${lost}`}); continue; }
     if (typeof message.resume === 'string') { sessionId = message.resume; record('resume', sessionId); }
     terminalDraft = '';
     // With <state>/slow-resume at the restart, the resume takes that many ms more (a tab that stays in "resuming").

@@ -721,9 +721,8 @@ private final class TabItemView: NSView, NSTextFieldDelegate {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         menu.addItem(withTitle: "Rename Tab…", action: #selector(startRename), keyEquivalent: "").target = self
-        if let tab {
-            let other: ZeusMode = tab.mode == .eu ? .standard : .eu
-            let item = menu.addItem(withTitle: "Switch Tab to \(other.title)…", action: #selector(switchMode), keyEquivalent: "")
+        if let tab, let title = tab.switchItemTitle {
+            let item = menu.addItem(withTitle: title, action: #selector(switchMode), keyEquivalent: "")
             item.target = self
             item.isEnabled = !tab.isSwitching
         }
@@ -895,7 +894,7 @@ final class ModeBarView: NSView {
             .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
         vaultButton.setAccessibilityLabel("EU vault unlocked")
         vaultButton.toolTip = "EU vault unlocked. It locks when Zeus quits."
-        for name in [EUDataAccess.changed, EuroRate.changed, EUWeekStore.changed] {
+        for name in [EUDataAccess.changed, EuroRate.changed, EUWeekStore.changed, StandardAccess.changed] {
             NotificationCenter.default.addObserver(self, selector: #selector(accessChanged), name: name, object: nil)
         }
         control.segmentStyle = .rounded
@@ -959,6 +958,7 @@ final class ModeBarView: NSView {
         let cost = eu ? tab?.cost : nil
         control.selectedSegment = ZeusMode.allCases.firstIndex(of: mode) ?? 0
         control.isEnabled = tab != nil && !switching
+        control.isHidden = StandardAccess.shared.closed
         let rate = EuroRate.shared.latest
         // The week bar needs euros: without any euro rate, the label shows the session cost in USD.
         let week = eu ? EUWeekStore.shared.week : nil
@@ -1014,7 +1014,7 @@ final class ModeBarView: NSView {
     #if DEBUG
     var state: String {
         let vault = vaultButton.isHidden ? "-" : "open"
-        return "mode=\(ZeusMode.allCases[max(0, control.selectedSegment)].rawValue) enabled=\(control.isEnabled) access=\(accessSwitch.isHidden ? "-" : (accessSwitch.state == .on ? "on" : "off") + (accessSwitch.isEnabled ? "" : "(loading)")) cost=\(weekState ?? (costLabel.isHidden ? "-" : costLabel.stringValue)) vault=\(vault)"
+        return "\(control.isHidden ? "switch=hidden " : "")mode=\(ZeusMode.allCases[max(0, control.selectedSegment)].rawValue) enabled=\(control.isEnabled) access=\(accessSwitch.isHidden ? "-" : (accessSwitch.state == .on ? "on" : "off") + (accessSwitch.isEnabled ? "" : "(loading)")) cost=\(weekState ?? (costLabel.isHidden ? "-" : costLabel.stringValue)) vault=\(vault)"
     }
 
     /// The week bar: "bar <percent>% fill=<percent>% <level> [warning] <week total>/<limit> session=<amount>", or nil when

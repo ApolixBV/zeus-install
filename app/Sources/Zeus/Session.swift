@@ -73,7 +73,7 @@ final class ZeusSession: TerminalSource {
 
     var terminalPID: pid_t { pid }
 
-    /// Starts `zeus` or `zeus --eu` in the shared workspace ~/Code/zeus. `--no-open` stops it from opening the browser;
+    /// Starts `zeus` (`zeus --standard` with a Zeus Editor that takes it) or `zeus --eu` in the shared workspace ~/Code/zeus. `--no-open` stops it from opening the browser;
     /// the app shows the page. A Standard `zeus` runs in the read block of `StandardJail` (`sandbox-exec` execs it, so
     /// the process ID is the one of `zeus`). `zeus --eu` builds the environment of EU Claude Code from the EU profile only and checks
     /// the Google Cloud access first (zeus-editor src/eu/preflight.js); a failed check stops it with exit code 3.
@@ -112,7 +112,10 @@ final class ZeusSession: TerminalSource {
                 "The EU vault is locked. Start the EU chat again to unlock it with Touch ID."])
         }
         if isolated { EUStatusLine.sync() }
-        let arguments = (mode == .eu ? ["--eu"] : []) + ["--no-open"] + (project.map { ["--project", $0] } ?? [])
+        // While the Standard access list is on, zeus without a mode flag starts EU: a Standard tab says --standard, which
+        // an older Zeus Editor does not take (`StandardAccess.editorTakesStandardFlag`).
+        let standard = StandardAccess.editorTakesStandardFlag ? ["--standard"] : []
+        let arguments = (mode == .eu ? ["--eu"] : standard) + ["--no-open"] + (project.map { ["--project", $0] } ?? [])
         var executable = Paths.zeusCommand
         var launchArguments = arguments
         if mode == .standard {

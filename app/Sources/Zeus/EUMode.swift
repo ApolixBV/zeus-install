@@ -12,11 +12,12 @@ enum ZeusMode: String, Codable, CaseIterable {
     var title: String { self == .eu ? "EU" : "Standard" }
 
     /// The mode of the tab that the user used last, kept across app starts: the app start opens its first tab in it,
-    /// and a new tab without a tab in front gets it.
+    /// and a new tab without a tab in front gets it. While Standard is closed to this person, tabs open in EU without it
+    /// (`StandardAccess.mode`) and it saves nothing, so the choice is there again when access comes back.
     static var lastUsed: ZeusMode {
         get { Preferences.zeusMode.flatMap(ZeusMode.init(rawValue:)) ?? .standard }
         set {
-            guard newValue != lastUsed else { return }
+            guard newValue != lastUsed, !StandardAccess.shared.closed else { return }
             Preferences.zeusMode = newValue.rawValue
         }
     }

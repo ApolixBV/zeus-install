@@ -151,6 +151,7 @@ eu_scenario() {
   echo "in one workspace, the EU start check and sign-in, the cost, the handover, the way back, Standard and EU tabs side"
   echo "by side on one project, and the restore of both after an app start"
   eu_sandbox
+  local failed_pid
   VAULT="$SANDBOX/.zeus/eu"
   BUNDLE="$SANDBOX/Library/Application Support/Zeus/eu-vault.sparsebundle"
   VAULT_REAL="$(real_path "$VAULT")"
@@ -294,17 +295,48 @@ XML
   shot eu-7b-sign-in-no-access
   check "the refused sign-in does not start EU mode again" '[ "$(grep -c "session [0-9]* started (eu)" "$TRACE")" = 2 ]'
   rm -f "$STATE/eu-quota-denied"
+  # Bug found in review: Try again did nothing while a Google sign-in that the user gave up was still open in the tab.
+  printf 'signin\n' >"$STATE/eu-preflight"
+  printf 'timeout\n' >"$STATE/google-login-fail"
+  failed_pid="$(last_pid)"
   act 'test-post:"eu-sign-in"'
-  check "Sign in to Google Cloud runs the sign-in in the terminal panel" 'wait_for "eu sign-in: started" 10 && wait_for "terminal visible: .* true" 10'
+  need "a sign-in that the user does not finish stays open" 'wait_count "eu sign-in: started" 3 10 && sleep 2 && [ ! -e "$STATE/google-login-fail" ]'
+  act 'test-post:"retry"'
+  need "Try again during an open sign-in starts the same tab again" \
+    'wait_for "tab mode: $failed_pid switch now eu" 20 && wait_for "eu start failed: $(last_pid) exit=3 sign-in=true" 20 && sleep 1'
+  failed_pid="$(last_pid)"
+  act 'test-post:"eu-sign-in"'
+  check "Sign in to Google Cloud runs the sign-in in the terminal panel" 'wait_count "eu sign-in: started" 4 10 && wait_for "terminal visible: .* true" 10'
   check "the sign-in sets the EU project as the quota project" 'wait_for "eu sign-in: ended code=0" 20 && grep -q "^auth application-default login$" "$STATE/gcloud.log" && grep -q "^auth application-default set-quota-project project-4bf0bacd-fec4-406b-a99$" "$STATE/gcloud.log"'
-  check "after the sign-in, EU mode starts again" 'wait_count "session [0-9]* started (eu)" 3 20 && wait_count "state: running(" 3 20'
+  check "after the sign-in, EU mode starts again" 'wait_count "session [0-9]* started (eu)" 4 20 && wait_count "state: running(" 3 20'
+  # Bug found in review: the terminal panel that the sign-in opened stayed open under the new chat.
+  check "the terminal that the sign-in opened hides again under the new chat" \
+    'wait_for "terminal visible: $failed_pid false" 10 && [ "$(grep "terminal visible: " "$TRACE" | tail -1 | awk "{print \$NF}")" = false ]'
   printf '403\n' >"$STATE/eu-preflight"
   act test-new-eu-chat
   check "an account without access gets the access message, without the sign-in button" 'wait_for "eu start failed: [0-9]* exit=3 sign-in=false Your Google account sim@example.com has no access" 20'
   shot eu-8-no-access
+  # Bugs found in review: with only the Zeus plugins in the vault missing, the setup question of Try again forgot the
+  # failed tab, and the end of the setup opened a new tab; and a retry marked the clipboard note as shown.
+  defaults delete "$PREFS_DOMAIN" euClipboardNoteShown >/dev/null 2>&1 || true
+  mode_bar_has "tabs=" || true
+  local tabs_before
+  tabs_before="$(grep "mode bar: " "$TRACE" | tail -1 | sed "s/.* tabs=//")"
+  failed_pid="$(last_pid)"
+  mv "$VAULT/claude/plugins/installed_plugins.json" "$WORK/eu/installed_plugins.json"
+  act 'test-post:"retry"'
+  need "Try again without the Zeus plugins in the vault asks for the EU setup" 'wait_count "mode: EU setup missing: the Zeus plugins of EU mode" 2 20 && sleep 1'
+  act test-alert:0
+  need "the question opens the setup, which checks this Mac" 'wait_for "setup ended: check=true code=0" 60'
+  mv "$WORK/eu/installed_plugins.json" "$VAULT/claude/plugins/installed_plugins.json"
+  act setup-start
+  check "the end of the setup starts the failed tab again in place, and opens no other tab" \
+    'wait_for "tab mode: $failed_pid switch now eu" 20 && wait_count "eu start failed: [0-9]* exit=3 sign-in=false" 2 20 && mode_bar_has "tabs=" && [ "$(grep "mode bar: " "$TRACE" | tail -1 | sed "s/.* tabs=//")" = "$tabs_before" ]'
+  check "a retry, which shows no clipboard note, does not mark the note as shown" \
+    '! defaults read "$PREFS_DOMAIN" euClipboardNoteShown >/dev/null 2>&1'
   rm -f "$STATE/eu-preflight"
   act 'test-post:"retry"'
-  check "Try again starts EU mode again" 'wait_count "session [0-9]* started (eu)" 5 20 && wait_count "state: running(" 4 20'
+  check "Try again starts EU mode again" 'wait_count "session [0-9]* started (eu)" 7 20 && wait_count "state: running(" 4 20'
   check "the EU tabs started no Standard session" '[ "$(grep -c " start standard" "$STATE/sessions")" = 1 ]'
 
   # The handover: EU Zeus writes the summary on request; the app builds, scans, and masks it in its own folder, outside

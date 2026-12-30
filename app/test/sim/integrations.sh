@@ -236,5 +236,29 @@ for line in open(sys.argv[1]):
   check "the old tab closes and its session ends" 'wait_for "tab phase: $tab .* -> closed" 10 && wait_for_stop "$tab"'
   check "one Claude Code process owns the session: the new tab's" \
     '! kill -0 "$(cat "$STATE/claude-$tab")" 2>/dev/null && kill -0 "$(cat "$STATE/claude-$reopened")" 2>/dev/null'
+
+  # Bug found in review: Open in a new tab used the last Standard access answer. The list turns on while the Standard tab is
+  # open and does not name this person: the new tab must be an EU tab at the first click.
+  need "the chat page of the new tab loads" 'wait_for "page loaded: http://127.0.0.1:[0-9]*/chat/$reopened" 30 && sleep 1'
+  local standard_starts
+  standard_starts="$(grep -c "session [0-9]* started (standard)" "$TRACE")"
+  mkdir -p "$workspace/access"
+  printf '{"restricted": true, "allowed": false, "account": {"github_id": 98765432, "github_login": "sim-consultant"}, "reason": "not on the list"}\n' >"$workspace/.zeus-stub-standard-access.json"
+  printf '{"schema_version": 1, "on": true, "accounts": []}\n' >"$workspace/access/standard-mode.json"
+  # Bug found in review: on a Mac without the EU setup, that click failed with try-again each time and named nothing.
+  int_post '{"type":"integration-reopen-tab","requestId":"o-6"}'
+  check "without the EU setup, Open in a new tab asks for the setup and starts no session" \
+    'wait_for "mode: EU setup missing: " 30 && int_event "$reopened" "e.get(\"requestId\")==\"o-6\" and e[\"error\"][\"code\"]==\"try-again\"" &&
+    ! grep -q "session [0-9]* started (eu)" "$TRACE" && [ "$(grep -c "session [0-9]* started (standard)" "$TRACE")" = "$standard_starts" ]'
+  act test-alert:1
+  # The EU setup of simple EU: a Zeus Editor with EU mode (its EU profile) and the Google Cloud CLI.
+  local plugin="$SANDBOX/.claude/plugins/cache/zeus-editor/zeus-editor/sim"
+  mkdir -p "$plugin/dist" "$SANDBOX/google-cloud-sdk/bin"
+  cp "$SIM_DIR/payload/zeus.mjs" "$plugin/dist/zeus.mjs"
+  sed 's/"isolation": true/"isolation": false/' "$SIM_DIR/payload/eu-profile.json" >"$plugin/eu-profile.json"
+  cp "$SIM_DIR/payload/gcloud" "$SANDBOX/google-cloud-sdk/bin/gcloud"
+  int_post '{"type":"integration-reopen-tab","requestId":"o-7"}'
+  check "with the EU setup, Open in a new tab starts an EU tab, and no Standard session" \
+    'wait_for "session [0-9]* started (eu)" 30 && [ "$(grep -c "session [0-9]* started (standard)" "$TRACE")" = "$standard_starts" ]'
   stop_app
 }

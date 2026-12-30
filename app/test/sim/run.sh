@@ -6,13 +6,13 @@
 # home folder, Claude Code, and GitHub login are not used. The test presses the app's buttons through
 # its debug test actions (active only with ZEUS_APP_TRACE) and checks the trace.
 #
-# Usage: app/test/sim/run.sh [--eu | --eu-simple | --vault | --signin | --quit | --integrations | --share] [screenshot-folder]
+# Usage: app/test/sim/run.sh [--eu | --eu-simple | --vault | --signin | --quit | --integrations | --share | --standard-access] [screenshot-folder]
 # With a folder, it saves a screenshot of each app window state there (the app's windows only).
 # --eu runs only the EU mode scenario with isolation (the EU vault), --eu-simple only the simple EU scenario (no
 # isolation), --vault only the EU vault and Standard read block scenario, --signin only the Google sign-in step of
 # the setup, --quit only the quit question whose window closes, and --integrations only the page bridge and the native
-# sheets of Settings > Integrations, and --share only the shared files (version gate, restart, consent, rollback and the review of
-# legacy vault files; app/test/run-all.sh runs each part with its own time limit).
+# sheets of Settings > Integrations, --share only the shared files (version gate, restart, consent, rollback and the review of
+# legacy vault files), and --standard-access only the Standard access list (app/test/run-all.sh runs each part with its own time limit).
 
 # check runs its test, in single quotes, with eval; ShellCheck does not see the variables in it.
 # shellcheck disable=SC2016,SC2034
@@ -22,7 +22,7 @@ SIM_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$(cd "$SIM_DIR/../.." && pwd)"
 REPO_DIR="$(dirname "$APP_DIR")"
 PART=main
-case "${1:-}" in --eu | --eu-simple | --vault | --signin | --quit | --integrations | --share) PART="${1#--}"; shift ;; esac
+case "${1:-}" in --eu | --eu-simple | --vault | --signin | --quit | --integrations | --share | --standard-access) PART="${1#--}"; shift ;; esac
 SHOTS="${1:-}"
 # The simulated Mac has its own Claude Code folder in the temporary home folder. A CLAUDE_CONFIG_DIR of the shell that
 # runs the test (for example a Claude Code session) would point the simulated claude and the app at a real folder, and
@@ -284,16 +284,11 @@ source "$SIM_DIR/quit.sh"
 source "$SIM_DIR/integrations.sh"
 # shellcheck source=app/test/sim/share.sh
 source "$SIM_DIR/share.sh"
+# shellcheck source=app/test/sim/standard-access.sh
+source "$SIM_DIR/standard-access.sh"
 if [ "$PART" != main ]; then
-  case "$PART" in
-    eu) eu_scenario ;;
-    eu-simple) eu_simple_scenario ;;
-    vault) vault_scenario ;;
-    signin) signin_scenario ;;
-    quit) quit_scenario ;;
-    integrations) integrations_scenario ;;
-    share) share_scenario ;;
-  esac
+  # The part names of the case at the top: --eu-simple runs eu_simple_scenario, and so on.
+  "${PART//-/_}_scenario"
   echo
   if [ "$FAILURES" -eq 0 ]; then
     printf '\033[32mAll checks passed.\033[0m\n'

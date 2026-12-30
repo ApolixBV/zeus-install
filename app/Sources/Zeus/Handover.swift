@@ -869,7 +869,7 @@ struct HandoverView: View {
                 HStack {
                     Button("Hand Over Another Project") { model.back() }
                     Spacer()
-                    Button("Switch to Standard") { model.onSwitchToStandard?() }.keyboardShortcut(.defaultAction)
+                    StandardAccessGate { Button("Switch to Standard") { model.onSwitchToStandard?() }.keyboardShortcut(.defaultAction) }
                 }
             }
             Spacer()

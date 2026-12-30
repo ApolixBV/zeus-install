@@ -47,14 +47,14 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
   The tab keeps its project, its name, its open terminal, the unsent text of the message box (`#zeus-message`), and the unsent text of the terminal (typed back without Enter).
   Attachments that were not sent are not kept.
   The tabs are in `restore.json` until the new copy reads them: Standard tabs in `~/Library/Application Support/Zeus`, EU tabs in `~/.zeus/eu/editor/app` (in the EU vault).
-  The Standard record keeps only the place and mode of each EU tab, so each tab opens again in its own mode and order; the EU tabs open after Touch ID opens the vault, and stay closed when it is cancelled.
+  The Standard record keeps only the place and mode of each EU tab, so each tab opens again in its own mode and order; the EU tabs open after Touch ID opens the vault, and stay closed when it is cancelled (while Standard is closed, the kept tabs wait instead, until the app quits; see Standard access).
   When the new copy does not confirm, the old copy is put back, opens the same tabs again, and says that the new version did not start.
   On the way, each chat page and the page that asked get `{type: "app-update-progress", state: "checking" | "downloading" | "waiting" | "installing", version?, busy?}`
   (`busy`: the number of tabs that the update waits for), or `{type: "app-update-failed", error, message}` with `error` `up-to-date`, `download-failed`, or one of the check errors.
 - **Setup window.** The first start runs the bundled `install.sh` in app mode in a hidden terminal.
   `install.sh --check` ticks the steps that are already done. The window shows the installer output,
   an Accept button for the Anaconda license, the GitHub one-time code, a link for the Claude login, and a field for any other answer.
-- **Chat window.** A click on the app runs `~/.local/bin/zeus --no-open` in `~/Code/zeus` in a hidden terminal,
+- **Chat window.** A click on the app runs `~/.local/bin/zeus --no-open` (`zeus --standard --no-open` with a Zeus Editor that takes it, `zeus --eu --no-open` in an EU tab) in `~/Code/zeus` in a hidden terminal,
   reads the `Zeus chat: <url>` line, and shows that page. If `zeus` stops before the page opens, the window shows its output
   with **Try again** and **Run the Zeus Setup**.
 - **Tabs.** Cmd+T (or its shortcut in the settings) opens a tab with its own `zeus` session and chat.
@@ -101,6 +101,12 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
   When EU mode does not start, the tab shows the `zeus:` message with **Sign in to Google Cloud** (it runs the gcloud sign-in in the tab's terminal),
   **Run the Zeus setup**, **Try again**, and **Switch to Standard**. An `eu-error:` message (Vertex AI 403, 404, or 429) shows a question with the fix.
   When gcloud refuses the EU project as the quota project of the sign-in for a missing permission (no Service Usage Consumer role), the tab shows the 403 access message, with the Google account when gcloud names it, in place of the gcloud error.
+- **Standard access.** `StandardAccess` (`Sources/Zeus/StandardAccess.swift`) asks the workspace Zeus who may use Standard: `python3 scripts/zeus.py standard-access [--check] --json` (zeus references/eu-mode.md, "Standard access"), at each app start with the GitHub check before the first tab, before each new tab, and when a tab's start ends (the check at most once an hour while Standard is closed, and again at the next ask when it failed; **Try again** on a tab whose start failed and **Try Again** after a handover check at once).
+  **Try again**, the end of a Google sign-in, and the end of the Zeus setup run from a failed tab (**Run the Zeus setup**, or the setup question of **Try again**) start the failed tab again in place, on its kept chat.
+  The ask at the end of a start catches a list that zeus's own workspace update brought: zeus then refuses `--standard`, and the tab starts again in EU on its kept chat.
+  No `access/standard-mode.json`, or one with `"on": false`, changes nothing and runs no Python; a list that is on and gives no answer keeps Standard closed.
+  While Standard is closed to this person: the `Standard | EU` control, **Switch Tab to Standard…**, and **File > New Standard Chat** do not show; the first tab, new tabs, automation chats, and restored Standard tabs start in EU (a restored Standard tab resumes its chat in EU, or keeps a new EU chat when the resume fails; while EU can not start, for a missing EU setup or a locked vault, the kept tabs wait in memory and the next new tab that can start EU, or any new tab once Standard is open again, opens them in its place; they are lost when the app quits first); no Standard tab opens in place of an EU tab that can not start (missing EU setup, locked vault, empty restore); and the EU status page and the released handover show the access words with **Copy account name** in place of **Switch to Standard**.
+  The saved last mode stays on disk. A Standard tab runs `zeus --standard --no-open` when the newest installed Zeus Editor is build 234 or later (`package.json` `zeusEditorBuild`), because a restricted zeus starts EU without a mode flag; an older Zeus Editor stops at the flag, so it gets none.
 - **EU handover.** **Hand Over First…** at the switch of an EU tab to Standard opens the handover window (`Sources/Zeus/Handover.swift`).
   **Ask Zeus in this chat** sends the summary request to an EU tab, with the project that the tab shows.
   The app runs the handoff commands of `scripts/zeus.py` of the shared workspace `~/Code/zeus` with `--workspace ~/Code/zeus`.
@@ -591,6 +597,7 @@ app/test/sim/run.sh --signin [screenshot-folder]   # Google sign-in step of the 
 app/test/sim/run.sh --quit [screenshot-folder]   # quit question whose window closes only
 app/test/sim/run.sh --integrations [screenshot-folder]   # Settings > Integrations bridge and sheets only
 app/test/sim/run.sh --share [screenshot-folder]   # shared files and the copy of the old vault's cleared files only
+app/test/sim/run.sh --standard-access [screenshot-folder]   # Standard access list only
 ```
 
 The test runs the app (behind the other apps) and the bundled installer with `HOME` set to an empty temporary folder, and with
@@ -667,6 +674,15 @@ the week pop-up with only the used days, and no bar for a Standard tab; Standard
 and the restore of both tabs after an app start, with the EU record in the app folder; the vault disk image and the old EU folders stay untouched.
 Then a new app run whose first chat page does not say "chat-ready" switches the mode of its tab before the hand-over: the page-load timer of the old page is ignored, and the new chat hands over only after its own page has loaded.
 Last, a tab where Zeus starts, and a tab that resumes its kept chat: the update waits for them and the mode switch asks first, but they run no task, so Cmd+W closes them at once and the quit asks nothing.
+
+`--standard-access` runs the Standard access scenario (`app/test/sim/standard-access.sh`, simple EU, a Zeus Editor of build 234, the list on):
+for the maintainer on the list, the start asks Zeus with the GitHub check, the first tab is Standard with `zeus --standard --no-open`, and the switch, **New Standard Chat**, and both tab menu items show;
+for a person not on the list, the kept Standard tabs reopen as EU tabs that resume their chats (one whose resume fails keeps a new EU chat), every start is `zeus --eu`, the switch, **New Standard Chat**, and **Switch Tab to Standard…** are gone, **New Standard Chat**, **New Tab**, and **Continue in a new chat** of a Standard rule start EU tabs (the last in the rule's project), a switch to Standard is refused, the saved last mode stays Standard,
+the EU status page of a Google account without EU access has the access words, **Try again**, and **Copy account name** (the Google account on the pasteboard) and no **Switch to Standard**, and a grant counts at the next ask;
+when the list turns on during the start (the simulated zeus brings it and refuses `--standard`), the tab starts again in EU and the switch goes;
+last, an app start with the EU setup missing and a kept Standard tab asks for the setup and opens no Standard tab, the kept tab waits, and after the setup two quick **New Tab** requests and a banner click open that tab once, in EU on its chat, with the run shown in it;
+with the setup still missing, a grant opens the waiting tab as a Standard tab at the next **New Tab**;
+a kept Standard tab whose EU start fails starts again in the same tab on its chat at the end of **Run the Zeus setup** and at **Try again**, where a second click while the access answer is late starts it no second time; and a GitHub check that fails at the start is asked again at the next **New Tab**, which then shows the switch for the maintainer.
 
 `--signin` runs the Google sign-in step of the setup (`app/test/sim/signin.sh`) with a simulated `gcloud` and simulated Google answers:
 the pop-ups ask if Google Cloud is set up with the Apolix email (**Not yet, open Google Cloud** opens the console and asks for the terms), offer a new try after a sign-in without the Cloud access box, and offer another account to an account without access;

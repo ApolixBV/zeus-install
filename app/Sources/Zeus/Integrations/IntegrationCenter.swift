@@ -194,7 +194,7 @@ final class IntegrationCenter {
                     }
                 }
             }
-        case "integration-reopen-tab": reopen(tab: tab, page: webView, requestId: requestID)
+        case "integration-reopen-tab": StandardAccess.shared.refresh(.checkWhenStale) { [weak self, weak tab] in if let tab { self?.reopen(tab: tab, page: webView, requestId: requestID) } }
         default:
             Trace.log("integrations: unknown message ignored")
         }
