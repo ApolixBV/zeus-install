@@ -269,7 +269,7 @@ The app does not use or remove the folders of EU mode from before the shared wor
 - The maintainer can keep Standard mode to the people on the Standard access list of the Zeus workspace (`access/standard-mode.json`).
   While the list is on and does not name your GitHub account, every tab is an EU tab: the app shows no `Standard | EU` switch, no **Switch Tab to Standard…**, and no **New Standard Chat**.
   Tabs that were Standard before an update open again as EU tabs on the same chat, and the app never opens a Standard tab in place of an EU tab that can not start.
-  When EU can not start yet (its setup is missing), those tabs wait and open with your next new tab once it can; quitting the app before that loses them.
+  When EU can not start yet (its setup is missing, or the EU vault stays locked), those tabs wait and open with your next new tab once it can; quitting the app before that loses them.
   Where the app offered **Switch to Standard**, it says to ask Theo Henry for access, with **Copy account name**.
   The app asks Zeus at each start and before each new tab, so a change of the list counts without an app update.
 - With isolation, an EU tab shows **EU data access** in the tab bar for the project of the tab.

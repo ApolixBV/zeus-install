@@ -101,7 +101,7 @@ A small native macOS app (Swift, AppKit, and SwiftUI) that starts Zeus without T
   When EU mode does not start, the tab shows the `zeus:` message with **Sign in to Google Cloud** (it runs the gcloud sign-in in the tab's terminal),
   **Run the Zeus setup**, **Try again**, and **Switch to Standard**. An `eu-error:` message (Vertex AI 403, 404, or 429) shows a question with the fix.
   When gcloud refuses the EU project as the quota project of the sign-in for a missing permission (no Service Usage Consumer role), the tab shows the 403 access message, with the Google account when gcloud names it, in place of the gcloud error.
-- **Standard access.** `StandardAccess` (`Sources/Zeus/StandardAccess.swift`) asks the workspace Zeus who may use Standard: `python3 scripts/zeus.py standard-access [--check] --json` (zeus references/eu-mode.md, "Standard access"), at each app start with the GitHub check before the first tab, before each new tab, and when a tab's start ends (the check at most once an hour while Standard is closed, and again at the next ask when it failed; **Try again** on the EU status page and **Try Again** after a handover check at once).
+- **Standard access.** `StandardAccess` (`Sources/Zeus/StandardAccess.swift`) asks the workspace Zeus who may use Standard: `python3 scripts/zeus.py standard-access [--check] --json` (zeus references/eu-mode.md, "Standard access"), at each app start with the GitHub check before the first tab, before each new tab, and when a tab's start ends (the check at most once an hour while Standard is closed, and again at the next ask when it failed; **Try again** on a tab whose start failed and **Try Again** after a handover check at once).
   **Try again**, the end of a Google sign-in, and the end of the Zeus setup run from a failed tab (**Run the Zeus setup**, or the setup question of **Try again**) start the failed tab again in place, on its kept chat.
   The ask at the end of a start catches a list that zeus's own workspace update brought: zeus then refuses `--standard`, and the tab starts again in EU on its kept chat.
   No `access/standard-mode.json`, or one with `"on": false`, changes nothing and runs no Python; a list that is on and gives no answer keeps Standard closed.
@@ -479,7 +479,7 @@ app/test/sim/run.sh --integrations [screenshot-folder]
 The tests use only stand-ins: the Atlassian stand-in (`app/test/integrations/atlassian-standin.py`), a stub `zeus` launcher with a stub Claude Code and a stub MCP adapter (`app/test/integrations/stubs`), a stub `scripts/zeus.py` for the policy query, and a test keychain.
 The unit part builds the broker files without the app: the registry and its MAC, grants, the caller rules against fake process tables, tickets, the broker over its socket, the sign-in checks, the JQL builder, ADF to text, the output bounds, and the error mapping.
 The end-to-end part builds the debug app and checks the sign-in, grants, calls with their sources, each refusal without a provider call, the provider errors, refresh rotation, a reconnect, the keychain states, sign-out, and an audit and a trace without client text.
-The simulated Mac part checks the page bridge and the native sheets: messages from a pop-up, an artifact frame, or another local page are ignored, Return presses Cancel, and **Open in a new tab** moves the session and the draft to a new tab, and keeps the old tab when the resume fails; after the Standard access list turns on for a person it does not name, it asks for a missing EU setup and keeps the old tab, and with the EU setup it opens an EU tab.
+The simulated Mac part checks the page bridge and the native sheets: messages from a pop-up, an artifact frame, or another local page are ignored, Return presses Cancel, and **Open in a new tab** moves the session and the draft to a new tab, and keeps the old tab when the resume fails.
 [docs/integrations.md](../docs/integrations.md) lists what each part checks.
 
 ## Test the EU week
@@ -597,6 +597,7 @@ app/test/sim/run.sh --signin [screenshot-folder]   # Google sign-in step of the 
 app/test/sim/run.sh --quit [screenshot-folder]   # quit question whose window closes only
 app/test/sim/run.sh --integrations [screenshot-folder]   # Settings > Integrations bridge and sheets only
 app/test/sim/run.sh --share [screenshot-folder]   # shared files and the copy of the old vault's cleared files only
+app/test/sim/run.sh --standard-access [screenshot-folder]   # Standard access list only
 ```
 
 The test runs the app (behind the other apps) and the bundled installer with `HOME` set to an empty temporary folder, and with
