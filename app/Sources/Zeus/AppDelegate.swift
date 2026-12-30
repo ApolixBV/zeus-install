@@ -464,7 +464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     var pendingAutomationShow: (automation: String, run: String, euOnly: Bool)?
 
     /// A banner click of an automation run: the front chat tab opens the results page at that run; with no chat tab, a
-    /// new Standard chat does. The run of an isolated EU rule (`euOnly`) goes only to an EU tab: the front one, or a new
+    /// new Standard chat does (EU while Standard is closed to this person). The run of an isolated EU rule (`euOnly`) goes only to an EU tab: the front one, or a new
     /// EU chat.
     func showAutomationRun(automation: String, run: String, euOnly: Bool) {
         guard case .running = lifecycle.app, !lifecycle.app.blocksSessions, afterFirstTabs == nil, !(chatTabs.isEmpty && Self.chatsAsked > 0) else {
