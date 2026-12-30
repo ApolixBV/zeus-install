@@ -304,10 +304,14 @@ XML
   act 'test-post:"retry"'
   need "Try again during an open sign-in starts the same tab again" \
     'wait_for "tab mode: $failed_pid switch now eu" 20 && wait_for "eu start failed: $(last_pid) exit=3 sign-in=true" 20 && sleep 1'
+  failed_pid="$(last_pid)"
   act 'test-post:"eu-sign-in"'
   check "Sign in to Google Cloud runs the sign-in in the terminal panel" 'wait_count "eu sign-in: started" 4 10 && wait_for "terminal visible: .* true" 10'
   check "the sign-in sets the EU project as the quota project" 'wait_for "eu sign-in: ended code=0" 20 && grep -q "^auth application-default login$" "$STATE/gcloud.log" && grep -q "^auth application-default set-quota-project project-4bf0bacd-fec4-406b-a99$" "$STATE/gcloud.log"'
   check "after the sign-in, EU mode starts again" 'wait_count "session [0-9]* started (eu)" 4 20 && wait_count "state: running(" 3 20'
+  # Bug found in review: the terminal panel that the sign-in opened stayed open under the new chat.
+  check "the terminal that the sign-in opened hides again under the new chat" \
+    'wait_for "terminal visible: $failed_pid false" 10 && [ "$(grep "terminal visible: " "$TRACE" | tail -1 | awk "{print \$NF}")" = false ]'
   printf '403\n' >"$STATE/eu-preflight"
   act test-new-eu-chat
   check "an account without access gets the access message, without the sign-in button" 'wait_for "eu start failed: [0-9]* exit=3 sign-in=false Your Google account sim@example.com has no access" 20'

@@ -262,6 +262,7 @@ extension AppDelegate {
         guard chatTabs.contains(where: { $0 === tab }) else { endSwitch(tab, "tab closed"); return }
         guard target == .standard || EUProfile.sessionsCanStart else { endSwitch(tab, "eu vault locked"); return }
         guard target == .eu || !StandardAccess.shared.closed else { endSwitch(tab, "standard closed"); return }
+        guard !LegacyReview.shared.deferChat({ [weak self] in self?.performSwitch(tab, to: target, keepRestore: keepRestore) }) else { return }
         do {
             let session = try SessionManager.shared.start(mode: target, project: keepRestore ? tab.keptProjectWithoutChat : nil)
             Trace.log("session \(session.pid) started (\(session.mode.rawValue))")

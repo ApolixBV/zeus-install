@@ -285,5 +285,28 @@ PY
   check "the vault is untouched and encrypted, and the activation waits for the next start" \
     '[ -f "$BUNDLE/Info.plist" ] && vault_encrypted && share_state_has "waiting for a restart" && [ ! -e "$ACTIVATION" ]'
   stop_app
+
+  # Bug found in review: Try again on a failed tab during the copy gave an error in place of the wait for its end.
+  DIALOGS=0 NOTICES=0
+  launch_app share-5 "${env_flags[@]}"
+  need "shared files are on again and the app opens a chat" \
+    'wait_for "page loaded: http://127.0.0.1" $PAGE_LOAD_LIMIT && sleep 1 && share_state_has "active"'
+  close_tab
+  printf 'signin\n' >"$STATE/eu-preflight"
+  act test-new-eu-chat
+  need "the only tab is an EU tab whose start failed" 'wait_for "eu start failed: [0-9]* exit=3 sign-in=true" 60 && sleep 1'
+  rm -f "$STATE/eu-preflight"
+  local failed_pid
+  failed_pid="$(last_pid)"
+  printf '6\n' >"$STATE/legacy-delay"
+  act test-legacy-copy
+  need "the copy opens the old vault beside the failed tab" 'wait_for "legacy review: listed 2 files in 1 projects" 90 && vault_mounted'
+  act 'test-post:"retry"'
+  check "Try again during the copy waits, with no error" \
+    'wait_for "legacy review: a chat waits for the copy" 15 && ! grep -q "session not started" "$TRACE" && ! grep -q "tab mode: $failed_pid switch now eu" "$TRACE"'
+  check "the tab starts again by itself after the copy" \
+    'wait_for "tab mode: $failed_pid switch now eu" 90 && [ "$(grep -n "legacy review: closed, folder back" "$TRACE" | tail -1 | cut -d: -f1)" -lt "$(grep -n "tab mode: $failed_pid switch now eu" "$TRACE" | cut -d: -f1)" ] && newest_page_loaded $PAGE_LOAD_LIMIT'
+  rm -f "$STATE/legacy-delay"
+  stop_app
   echo
 }

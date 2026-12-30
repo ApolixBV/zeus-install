@@ -66,6 +66,8 @@ final class ChatTab: NSObject {
     private(set) var cost: EUCost?
     /// EU mode: the Google sign-in that runs in the terminal panel after a failed EU start.
     private var signIn: GoogleSignIn?
+    /// The sign-in opened the terminal panel, not the user: the panel hides again when the tab gets a new session.
+    private var signInOpenedTerminal = false
 
     var mode: ZeusMode { session.mode }
 
@@ -200,6 +202,12 @@ final class ChatTab: NSObject {
         signIn?.stop()
         signIn = nil
         signInNote = nil
+        if signInOpenedTerminal {
+            signInOpenedTerminal = false
+            terminal.webView.isHidden = true
+            keyboardWasInTerminal = false
+            Trace.log("terminal visible: \(old.pid) \(!terminal.webView.isHidden)")
+        }
         old.onStateChange = nil
         old.onLog = nil
         old.stop()
@@ -656,7 +664,10 @@ final class ChatTab: NSObject {
             apply(.signInStarts)
             let epoch = lifecycle.epoch
             terminal.attach(process)
-            if terminal.webView.isHidden { toggleTerminal() }
+            if terminal.webView.isHidden {
+                toggleTerminal()
+                signInOpenedTerminal = true
+            }
             Trace.log("eu sign-in: started \(process.terminalPID)")
             let output = process.log
             process.onExit = { [weak self] code in
@@ -727,6 +738,7 @@ final class ChatTab: NSObject {
 
     @objc func toggleTerminal(_ sender: Any? = nil) {
         terminal.webView.isHidden.toggle()
+        signInOpenedTerminal = false
         keyboardWasInTerminal = !terminal.webView.isHidden
         if !terminal.webView.isHidden { terminal.focus() }
         else { view.window?.makeFirstResponder(webView) }
