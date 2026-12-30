@@ -7,6 +7,7 @@ The test workspace is the folder above this script's folder. Its fixtures:
 - `clients/<project>/project.json`: `name` and `policy.data_rows`.
 - `clients/<project>/.client-names`: "protected" or "unknown" (the Client names state).
 - `.zeus-stub-too-old`: when it exists, zeus has no `integrations policy` (exit 2), and `version` does not list it.
+- `.zeus-stub-standard-access.json`: the answer of `standard-access [--check] --json`.
 - `.zeus-stub-fail`: when it exists, the policy query fails (exit 1).
 """
 import fcntl
@@ -181,6 +182,9 @@ def main():
         with open(ROOT / ".zeus" / "policy-calls.log", "a") as log:
             log.write(" ".join(args[2:]) + "\n")
         return policy(args[2:])
+    if args[:1] == ["standard-access"]:
+        print((ROOT / ".zeus-stub-standard-access.json").read_text())
+        return
     fail("unknown command")
 
 
