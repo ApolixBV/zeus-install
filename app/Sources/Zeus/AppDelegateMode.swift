@@ -304,11 +304,12 @@ extension AppDelegate {
     /// is closed, and resumes its kept chat, draft and project (a restored tab), so nothing it had is lost. The ask checks
     /// GitHub, so a grant or a network that came back counts at once.
     func retry(_ tab: ChatTab) {
+        let epoch = tab.lifecycle.epoch
         StandardAccess.shared.refresh(.check) { [weak self, weak tab] in
             // The failed page keeps its buttons while the answer comes: an earlier click, or a sign-in, may have moved
             // the tab on, and a second start would stop the session that the first one gave it.
-            guard let self, let tab, tab.lifecycle.phase == .failed, !self.lifecycle.app.blocksSessions, !self.openingEU,
-                  self.chatTabs.contains(where: { $0 === tab }) else { return }
+            guard let self, let tab, tab.lifecycle.isCurrent(epoch), tab.lifecycle.activity == .noSession,
+                  !self.lifecycle.app.blocksSessions, !self.openingEU, self.chatTabs.contains(where: { $0 === tab }) else { return }
             let mode = StandardAccess.shared.mode(tab.mode)
             if mode == .eu {
                 let missing = EUSetup.missing()
