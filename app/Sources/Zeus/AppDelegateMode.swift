@@ -179,10 +179,10 @@ extension AppDelegate {
     /// are in it. This opens it after Touch ID, and makes it on the first use of EU mode; then it checks the EU setup in
     /// it (the Zeus plugins of EU mode). `completion(true)`: EU sessions can start. Otherwise the user sees why. With
     /// `standardFallback` (no chat window is open, as at an app start in EU mode), the app starts Standard mode first and
-    /// shows why on its window, so that the user is never left without a window.
-    func openEU(standardFallback: Bool, completion: @escaping (Bool) -> Void) {
+    /// shows why on its window, so that the user is never left without a window. `retrying`: as in `askForEUSetup`.
+    func openEU(standardFallback: Bool, retrying tab: ChatTab? = nil, completion: @escaping (Bool) -> Void) {
         let missing = EUSetup.missing()
-        if !missing.isEmpty { askForEUSetup(missing, standardFallback: standardFallback); completion(false); return }
+        if !missing.isEmpty { askForEUSetup(missing, standardFallback: standardFallback, retrying: tab); completion(false); return }
         // Simple EU (no isolation): EU tabs start like Standard tabs, with no EU vault.
         guard EUProfile.isolated else { completion(true); return }
         guard !openingEU else { completion(false); return }
@@ -196,7 +196,7 @@ extension AppDelegate {
             case .success:
                 let inVault = EUSetup.missingInVault()
                 if inVault.isEmpty { completion(true); return }
-                self.askForEUSetup(inVault, standardFallback: standardFallback)
+                self.askForEUSetup(inVault, standardFallback: standardFallback, retrying: tab)
                 completion(false)
             case let .failure(failure):
                 Trace.log("mode: eu vault not opened: \(failure.traceName)")
@@ -219,7 +219,7 @@ extension AppDelegate {
                 alert.addButton(withTitle: "Cancel")
                 self.ask(alert) { response in
                     if response == .alertFirstButtonReturn {
-                        self.openEU(standardFallback: standardFallback, completion: completion)
+                        self.openEU(standardFallback: standardFallback, retrying: tab, completion: completion)
                         return
                     }
                     completion(false)
@@ -265,7 +265,7 @@ extension AppDelegate {
         do {
             let session = try SessionManager.shared.start(mode: target, project: keepRestore ? tab.keptProjectWithoutChat : nil)
             Trace.log("session \(session.pid) started (\(session.mode.rawValue))")
-            if target == .eu { Preferences.euClipboardNoteShown = true }
+            if target == .eu, !keepRestore, EUProfile.isolated { Preferences.euClipboardNoteShown = true }
             if handoverTab === tab, target == .standard { handoverWindow?.window?.close() }
             let oldPID = tab.session.pid
             tab.switchSession(to: session, keepRestore: keepRestore)
@@ -294,7 +294,7 @@ extension AppDelegate {
                   tab.beginSwitch() else { return }
             Trace.log("tab mode: \(tab.session.pid) standard start failed, and Standard is closed: the tab starts again in EU")
             self.refreshModeViews()
-            self.openEU(standardFallback: false) { ready in
+            self.openEU(standardFallback: false, retrying: tab) { ready in
                 if ready { self.performSwitch(tab, to: .eu, keepRestore: true) } else { self.endSwitch(tab, "eu vault not opened") }
             }
         }
@@ -318,7 +318,7 @@ extension AppDelegate {
             Trace.log("tab mode: \(tab.session.pid) retry in \(mode.rawValue)")
             self.refreshModeViews()
             guard mode == .eu else { self.performSwitch(tab, to: mode, keepRestore: true); return }
-            self.openEU(standardFallback: false) { ready in
+            self.openEU(standardFallback: false, retrying: tab) { ready in
                 if ready { self.performSwitch(tab, to: .eu, keepRestore: true) } else { self.endSwitch(tab, "eu vault not opened") }
             }
         }

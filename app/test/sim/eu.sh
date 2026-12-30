@@ -302,9 +302,27 @@ XML
   act test-new-eu-chat
   check "an account without access gets the access message, without the sign-in button" 'wait_for "eu start failed: [0-9]* exit=3 sign-in=false Your Google account sim@example.com has no access" 20'
   shot eu-8-no-access
+  # Bugs found in review: with only the Zeus plugins in the vault missing, the setup question of Try again forgot the
+  # failed tab, and the end of the setup opened a new tab; and a retry marked the clipboard note as shown.
+  defaults delete "$PREFS_DOMAIN" euClipboardNoteShown >/dev/null 2>&1 || true
+  mode_bar_has "tabs=" || true
+  local tabs_before failed_pid
+  tabs_before="$(grep "mode bar: " "$TRACE" | tail -1 | sed "s/.* tabs=//")"
+  failed_pid="$(last_pid)"
+  mv "$VAULT/claude/plugins/installed_plugins.json" "$WORK/eu/installed_plugins.json"
+  act 'test-post:"retry"'
+  need "Try again without the Zeus plugins in the vault asks for the EU setup" 'wait_count "mode: EU setup missing: the Zeus plugins of EU mode" 2 20 && sleep 1'
+  act test-alert:0
+  need "the question opens the setup, which checks this Mac" 'wait_for "setup ended: check=true code=0" 60'
+  mv "$WORK/eu/installed_plugins.json" "$VAULT/claude/plugins/installed_plugins.json"
+  act setup-start
+  check "the end of the setup starts the failed tab again in place, and opens no other tab" \
+    'wait_for "tab mode: $failed_pid switch now eu" 20 && wait_count "eu start failed: [0-9]* exit=3 sign-in=false" 2 20 && mode_bar_has "tabs=" && [ "$(grep "mode bar: " "$TRACE" | tail -1 | sed "s/.* tabs=//")" = "$tabs_before" ]'
+  check "a retry, which shows no clipboard note, does not mark the note as shown" \
+    '! defaults read "$PREFS_DOMAIN" euClipboardNoteShown >/dev/null 2>&1'
   rm -f "$STATE/eu-preflight"
   act 'test-post:"retry"'
-  check "Try again starts EU mode again" 'wait_count "session [0-9]* started (eu)" 5 20 && wait_count "state: running(" 4 20'
+  check "Try again starts EU mode again" 'wait_count "session [0-9]* started (eu)" 6 20 && wait_count "state: running(" 4 20'
   check "the EU tabs started no Standard session" '[ "$(grep -c " start standard" "$STATE/sessions")" = 1 ]'
 
   # The handover: EU Zeus writes the summary on request; the app builds, scans, and masks it in its own folder, outside
