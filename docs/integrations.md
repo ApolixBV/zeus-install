@@ -232,6 +232,7 @@ A Standard tab and a simple EU tab get the same answers. An isolated EU tab gets
 
 `thisTab.state` is `on` (the adapter of the current Claude Code process is connected), `starting` (a ticket is not redeemed yet), `new-tab-needed`, `blocked-by-it`, `name-collision`, `missing-file`, `eu`, or `broker-error`.
 **Open in a new tab** (`integration-reopen-tab`) opens a new tab with a new `zeus` session that resumes the same Claude Code session and puts back the unsent text of the message box and of the terminal and the name of the tab, as after an app update.
+While Standard is closed to the person (the Standard access list), the new tab is an EU tab; when EU can not start there (EU setup missing, or the vault stays locked), the app asks for the EU setup or the vault and keeps the old tab.
 When the new launcher has resumed the session and the new chat page has loaded, the app checks the tab that asked again.
 When it is still idle with the same unsent text, the answer is `ok`, and the tab that asked closes and its Claude Code ends, so that one tab owns the session.
 When it became busy, its chat page or launcher does not answer, or its unsent text in the message box or the terminal changed, the answer is `tab-busy`, the new tab closes, and the tab that asked stays as it was.

@@ -76,16 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         }
         // The integrations broker starts before the first tab, so that each Standard and simple EU session gets its socket.
         IntegrationCenter.shared.tabs = { [weak self] in self?.chatTabs ?? [] }
-        IntegrationCenter.shared.openTab = { [weak self] from, state in
-            guard let self, !self.lifecycle.app.blocksSessions else { return nil }
-            let session = try SessionManager.shared.start(mode: StandardAccess.shared.mode(from.mode))
-            Trace.log("session \(session.pid) started (\(session.mode.rawValue))")
-            let tab = self.makeTab(session, restore: state)
-            let host = from.host ?? self.keyChatWindow ?? self.chatWindows.last ?? self.makeChatWindow()
-            host.add(tab)
-            Front.show(host.window)
-            return tab
-        }
+        IntegrationCenter.shared.openTab = { [weak self] from, state in try self?.openIntegrationTab(from: from, state: state) }
         IntegrationCenter.shared.start()
         listenForTestActions()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil,

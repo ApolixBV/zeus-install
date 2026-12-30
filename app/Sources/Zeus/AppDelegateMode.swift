@@ -128,6 +128,25 @@ extension AppDelegate {
     /// EU tabs can start now: the EU setup is there and, with isolation, the EU vault is open.
     var euCanStart: Bool { EUProfile.sessionsCanStart && EUSetup.missing().isEmpty }
 
+    /// Open in a new tab (Settings > Integrations): a new tab next to `from` that continues its chat, in EU while Standard is
+    /// closed. An EU start that can not run asks for the EU setup or the vault, as every other EU start does, and opens no
+    /// tab: the old tab stays, and the next click works once EU can start.
+    func openIntegrationTab(from: ChatTab, state: TabRestore.Tab) throws -> ChatTab? {
+        guard !lifecycle.app.blocksSessions else { return nil }
+        let mode = StandardAccess.shared.mode(from.mode)
+        if mode == .eu, !euCanStart {
+            openEU(standardFallback: false) { _ in }
+            return nil
+        }
+        let session = try SessionManager.shared.start(mode: mode)
+        Trace.log("session \(session.pid) started (\(session.mode.rawValue))")
+        let tab = makeTab(session, restore: state)
+        let host = from.host ?? keyChatWindow ?? chatWindows.last ?? makeChatWindow()
+        host.add(tab)
+        Front.show(host.window)
+        return tab
+    }
+
     /// Opens the held tabs (`heldRestore`) in place of a new tab, once EU can start or Standard is open again. False when
     /// there are none, or not yet.
     func reopenHeldTabs() -> Bool {
